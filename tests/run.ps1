@@ -1,1 +1,1 @@
-./tests/probe.ps1
+./tests/acceptance.ps1
