@@ -1,0 +1,734 @@
+#include "Panel.h"
+
+namespace umbra
+{
+	static wuxm::FontFamily TextFont()
+	{
+		return wuxm::FontFamily(L"Segoe UI Variable Text, Segoe UI");
+	}
+
+	static void FlattenButton(const wuxc::Button& button, wu::Color ink)
+	{
+		auto tint = [&](uint8_t alpha) { return wuxm::SolidColorBrush(wu::Color{ alpha, ink.R, ink.G, ink.B }); };
+		auto resources = button.Resources();
+		for (auto name : { L"ButtonBackground", L"ButtonBorderBrush", L"ButtonBorderBrushPointerOver", L"ButtonBorderBrushPressed" })
+			resources.Insert(winrt::box_value(name), tint(0));
+		resources.Insert(winrt::box_value(L"ButtonBackgroundPointerOver"), tint(20));
+		resources.Insert(winrt::box_value(L"ButtonBackgroundPressed"), tint(12));
+		for (auto name : { L"ButtonForeground", L"ButtonForegroundPointerOver", L"ButtonForegroundPressed" })
+			resources.Insert(winrt::box_value(name), tint(255));
+		button.Background(tint(0));
+		button.BorderThickness({});
+		button.CornerRadius({ 4, 4, 4, 4 });
+	}
+
+	static wuxc::FontIcon Glyph(const wchar_t* code, double size)
+	{
+		wuxc::FontIcon icon;
+		icon.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+		icon.Glyph(code);
+		icon.FontSize(size);
+		return icon;
+	}
+
+	static wuxc::Grid FindHost(const wux::DependencyObject& element)
+	{
+		for (auto parent = wuxm::VisualTreeHelper::GetParent(element); parent; parent = wuxm::VisualTreeHelper::GetParent(parent))
+			if (auto grid = parent.try_as<wuxc::Grid>(); grid && grid.Name() == L"MainContent")
+				return grid;
+		return nullptr;
+	}
+
+	Panel::Panel(Shell* shell) : _shell(shell)
+	{
+	}
+
+	wuxm::SolidColorBrush Panel::_Ink(uint8_t alpha) const
+	{
+		uint8_t channel = IsDarkColor(_shell->Values.StartColor) ? 255 : 0;
+		return wuxm::SolidColorBrush(wu::Color{ alpha, channel, channel, channel });
+	}
+
+	void Panel::Attach(const wux::FrameworkElement& power)
+	{
+		if (!power.IsLoaded())
+			return;
+
+		auto parent = wuxm::VisualTreeHelper::GetParent(power);
+		auto strip = parent ? parent.try_as<wuxc::Panel>() : nullptr;
+		if (!strip || !FindHost(power))
+			return;
+
+		wuxc::Button entry{ nullptr };
+		for (const auto& child : strip.Children())
+			if (auto item = child.try_as<wuxc::Button>(); item && item.Name() == L"UmbraEntry")
+				entry = item;
+		if (entry)
+			_entry = winrt::make_weak(entry);
+
+		if (entry)
+		{
+			entry.Visibility(_shell->Values.Enabled ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+			FlattenButton(entry, _Ink(255).Color());
+			if (!_shell->Values.Enabled)
+				Close(false);
+			return;
+		}
+
+		if (!_shell->Values.Enabled)
+			return;
+
+		wuxc::Button button;
+		button.Name(L"UmbraEntry");
+		button.Width(40);
+		button.Height(40);
+		button.Padding({});
+		button.HorizontalAlignment(wux::HorizontalAlignment::Right);
+		button.VerticalAlignment(wux::VerticalAlignment::Center);
+		button.Content(Glyph(L"\uE9E9", 16));
+		FlattenButton(button, _Ink(255).Color());
+		wux::Automation::AutomationProperties::SetName(button, L"Umbra settings");
+		wux::Automation::AutomationProperties::SetAutomationId(button, L"UmbraEntry");
+		wuxc::ToolTipService::SetToolTip(button, winrt::box_value(L"Umbra settings"));
+		button.Click(Guard([this](auto&&, auto&&) { Open(); }));
+		wuxc::Grid::SetColumnSpan(button, 16);
+		wuxc::Grid::SetRowSpan(button, 16);
+
+		strip.Children().Append(button);
+		_entry = winrt::make_weak(button);
+		_Place(power, strip);
+
+		auto places = winrt::make_weak(strip);
+		strip.LayoutUpdated(Guard([this, places, weak = winrt::make_weak(power)](auto&&, auto&&)
+		{
+			auto owner = places.get();
+			auto anchor = weak.get();
+			if (owner && anchor)
+				_Place(anchor, owner);
+		}));
+	}
+
+	void Panel::_Place(const wux::FrameworkElement& power, const wuxc::Panel& strip)
+	{
+		auto entry = _entry.get();
+		if (!entry)
+			return;
+
+		double offset = power.ActualWidth() + 4;
+		for (const auto& child : strip.Children())
+			if (auto element = child.try_as<wux::FrameworkElement>(); element && element.Name() == L"NavigationPanePlacesListView")
+				offset += element.ActualWidth();
+
+		if (std::abs(entry.Margin().Right - offset) > .5)
+			entry.Margin({ 0, 0, offset, 0 });
+	}
+
+	void Panel::_Build(const wuxc::Grid& host)
+	{
+		_root = wuxc::Grid();
+		_root.Name(L"UmbraPanel");
+		_root.Visibility(wux::Visibility::Collapsed);
+		_root.CornerRadius({ 7, 7, 7, 7 });
+		wux::Automation::AutomationProperties::SetAutomationId(_root, L"UmbraPanel");
+		wuxc::Grid::SetRowSpan(_root, 32);
+		wuxc::Grid::SetColumnSpan(_root, 32);
+		wuxc::Canvas::SetZIndex(_root, 1000);
+
+		wuxc::RowDefinition head;
+		head.Height(wux::GridLengthHelper::FromPixels(76));
+		_root.RowDefinitions().Append(head);
+		_root.RowDefinitions().Append(wuxc::RowDefinition());
+
+		wuxc::ColumnDefinition rail;
+		rail.Width(wux::GridLengthHelper::FromPixels(172));
+		_root.ColumnDefinitions().Append(rail);
+		_root.ColumnDefinitions().Append(wuxc::ColumnDefinition());
+
+		_rail = wuxc::StackPanel();
+		_rail.Margin({ 24, 0, 8, 0 });
+		_rail.Spacing(2);
+		wuxc::Grid::SetRow(_rail, 1);
+		_root.Children().Append(_rail);
+
+		_scroll = wuxc::ScrollViewer();
+		_scroll.VerticalScrollBarVisibility(wuxc::ScrollBarVisibility::Auto);
+		_scroll.HorizontalScrollBarVisibility(wuxc::ScrollBarVisibility::Disabled);
+		wuxc::Grid::SetRow(_scroll, 1);
+		wuxc::Grid::SetColumn(_scroll, 1);
+		_root.Children().Append(_scroll);
+
+		_body = wuxc::StackPanel();
+		_body.Margin({ 16, 0, 40, 32 });
+		_scroll.Content(_body);
+
+		host.Children().Append(_root);
+	}
+
+	void Panel::Open()
+	{
+		auto entry = _entry.get();
+		auto host = entry ? FindHost(entry) : nullptr;
+		if (!host)
+			return Log(L"panel host missing");
+
+		if (!_root || wuxm::VisualTreeHelper::GetParent(_root) != host)
+			_Build(host);
+
+		_is_open = true;
+		_root.Visibility(wux::Visibility::Visible);
+		_Paint();
+		Show(_page);
+
+		if (_shell->IsMotion(&Settings::MotionSections))
+			motion::Enter(_root, { 28.f * _shell->Values.MotionIntensity / 100, 0, 0 }, 1, 320, 0, _shell->Values.MotionSpeed / 100.f);
+	}
+
+	void Panel::Close(bool isAnimated)
+	{
+		if (!_root || !_is_open)
+			return;
+
+		_is_open = false;
+		if (!isAnimated || !_shell->IsMotion(&Settings::MotionSections))
+		{
+			_root.Visibility(wux::Visibility::Collapsed);
+			return;
+		}
+
+		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(_root);
+		auto compositor = visual.Compositor();
+		auto batch = compositor.CreateScopedBatch(wuc::CompositionBatchTypes::Animation);
+		auto fade = compositor.CreateScalarKeyFrameAnimation();
+		fade.InsertKeyFrame(1, 0);
+		fade.Duration(std::chrono::milliseconds(140 * 100 / _shell->Values.MotionSpeed));
+		visual.StartAnimation(L"Opacity", fade);
+		batch.Completed(Guard([this, visual](auto&&, auto&&)
+		{
+			if (_is_open)
+				return;
+			_root.Visibility(wux::Visibility::Collapsed);
+			visual.StopAnimation(L"Opacity");
+			visual.Opacity(1);
+		}));
+		batch.End();
+	}
+
+	void Panel::Sync()
+	{
+		if (!_root || !_is_open)
+			return;
+
+		if (!_shell->Values.Enabled)
+			return Close(false);
+
+		_Paint();
+		Show(_page);
+	}
+
+	void Panel::_Paint()
+	{
+		auto color = ParseColor(_shell->Values.StartColor, 255);
+		_root.Background(wuxm::SolidColorBrush(color));
+		_root.RequestedTheme(IsDarkColor(_shell->Values.StartColor) ? wux::ElementTheme::Dark : wux::ElementTheme::Light);
+
+		auto accent = AccentColor(_shell->Values);
+		auto resources = _root.Resources();
+		for (auto name : { L"ToggleSwitchFillOn", L"ToggleSwitchFillOnPointerOver", L"ToggleSwitchFillOnPressed", L"ToggleSwitchStrokeOn", L"ToggleSwitchStrokeOnPointerOver", L"ToggleSwitchStrokeOnPressed",
+			L"SliderTrackValueFill", L"SliderTrackValueFillPointerOver", L"SliderTrackValueFillPressed", L"SliderThumbBackground", L"SliderThumbBackgroundPointerOver", L"SliderThumbBackgroundPressed" })
+			resources.Insert(winrt::box_value(name), wuxm::SolidColorBrush(accent));
+
+		for (uint32_t index = _root.Children().Size(); index-- > 0;)
+			if (auto item = _root.Children().GetAt(index).as<wux::FrameworkElement>(); item.Name() == L"UmbraHead")
+				_root.Children().RemoveAt(index);
+
+		wuxc::StackPanel head;
+		head.Name(L"UmbraHead");
+		head.Orientation(wuxc::Orientation::Horizontal);
+		head.VerticalAlignment(wux::VerticalAlignment::Center);
+		head.Margin({ 24, 0, 0, 0 });
+		head.Spacing(8);
+		wuxc::Grid::SetColumnSpan(head, 2);
+
+		wuxc::Button back;
+		back.Width(36);
+		back.Height(36);
+		back.Padding({});
+		back.Content(Glyph(L"\uE72B", 14));
+		FlattenButton(back, _Ink(255).Color());
+		wux::Automation::AutomationProperties::SetName(back, L"Back to Start");
+		wux::Automation::AutomationProperties::SetAutomationId(back, L"UmbraBack");
+		back.Click(Guard([this](auto&&, auto&&) { Close(true); }));
+		head.Children().Append(back);
+
+		wuxc::TextBlock title;
+		title.Text(L"Umbra");
+		title.FontFamily(wuxm::FontFamily(L"Segoe UI Variable Display, Segoe UI"));
+		title.FontSize(20);
+		title.FontWeight({ 600 });
+		title.Foreground(_Ink(255));
+		title.VerticalAlignment(wux::VerticalAlignment::Center);
+		head.Children().Append(title);
+		_root.Children().Append(head);
+	}
+
+	void Panel::Show(int page)
+	{
+		const wchar_t* names[] = { L"Appearance", L"Taskbar", L"Clock", L"Motion", L"General" };
+		bool isChanged = page != _page;
+		_page = page;
+
+		_rail.Children().Clear();
+		for (int index = 0; index < 5; index++)
+		{
+			wuxc::TextBlock label;
+			label.Text(names[index]);
+			label.FontFamily(TextFont());
+			label.FontSize(14);
+			label.FontWeight({ uint16_t(index == page ? 600 : 400) });
+			label.Foreground(_Ink(index == page ? 255 : 150));
+
+			wuxc::Button item;
+			item.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+			item.HorizontalContentAlignment(wux::HorizontalAlignment::Left);
+			item.Padding({ 12, 8, 12, 9 });
+			item.Content(label);
+			FlattenButton(item, _Ink(255).Color());
+			wux::Automation::AutomationProperties::SetName(item, names[index]);
+			wux::Automation::AutomationProperties::SetAutomationId(item, winrt::hstring(L"UmbraPage" + std::to_wstring(index)));
+			item.Click(Guard([this, index](auto&&, auto&&) { Show(index); }));
+			_rail.Children().Append(item);
+		}
+
+		double offset = isChanged ? 0 : _scroll.VerticalOffset();
+		_sample = nullptr;
+		_body.Children().Clear();
+		const auto& values = _shell->Values;
+
+		if (page == 0)
+		{
+			_Section(L"Start menu");
+			_Color(L"Background", &Settings::StartColor, { L"#000000", L"#0B0B0D", L"#0A1016", L"#120C16", L"#F3F3F3" });
+			_Slider(L"Opacity", &Settings::StartOpacity, 0, 100, 5, L"%");
+			_Toggle(L"Blur behind", &Settings::StartBlur);
+			_Toggle(L"Remove borders and outlines", &Settings::StartHideBorders);
+			_Section(L"Color");
+			_Color(L"Accent", &Settings::Accent, { L"", L"#FFFFFF", L"#4CC2FF", L"#6CCB5F", L"#FF99A4" });
+			_Choice(L"Light or dark mode", &Settings::StartTheme, { { 0, L"Match background" }, { 3, L"Dark" }, { 2, L"Light" }, { 1, L"Follow Windows" } });
+		}
+		else if (page == 1)
+		{
+			_Section(L"Background");
+			_Toggle(L"Fully transparent", &Settings::TaskbarTransparent, true);
+			_Slider(L"Opacity", &Settings::TaskbarOpacity, 0, 100, 5, L"%", !values.TaskbarTransparent);
+			_Toggle(L"Subtle blur", &Settings::TaskbarBlur);
+			_Toggle(L"Remove top border", &Settings::TaskbarHideBorder);
+			_Section(L"Icons");
+			_Toggle(L"Running app indicators", &Settings::TaskbarIndicators);
+			_Choice(L"Search", &Settings::TaskbarSearch, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Icon" }, { 3, L"Icon and label" }, { 2, L"Search box" } });
+			_Choice(L"Task view", &Settings::TaskbarTaskView, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Shown" } });
+			_Section(L"Behavior");
+			_Choice(L"Alignment", &Settings::TaskbarAlign, { { -1, L"Windows setting" }, { 0, L"Left" }, { 1, L"Center" } });
+			_Choice(L"Hide automatically", &Settings::TaskbarAutoHide, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
+		}
+		else if (page == 2)
+		{
+			std::vector<std::pair<std::wstring, std::wstring>> fonts{ { L"", L"Windows default" } };
+			std::string text;
+			if (ReadAll(RootFolder() + L"\\data\\fonts.txt", text))
+			{
+				std::wstring wide = Widen(text);
+				for (size_t start = 0; start < wide.size();)
+				{
+					size_t end = wide.find(L'\n', start);
+					if (end == std::wstring::npos)
+						end = wide.size();
+					if (end > start)
+						fonts.push_back({ wide.substr(start, end - start), wide.substr(start, end - start) });
+					start = end + 1;
+				}
+			}
+
+			std::vector<std::pair<std::wstring, std::wstring>> formats{ { L"", L"Windows default" } };
+			for (auto format : { L"d MMMM yyyy", L"d MMM yyyy", L"dddd, d MMMM", L"ddd, d MMM yyyy", L"MMMM d, yyyy", L"yyyy-MM-dd" })
+			{
+				wchar_t sample[128]{};
+				GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, nullptr, format, sample, 128, nullptr);
+				formats.push_back({ format, sample });
+			}
+
+			_Section(L"Preview");
+			wuxc::StackPanel tray;
+			tray.Orientation(wuxc::Orientation::Horizontal);
+			tray.Height(48);
+			tray.Margin({ 0, 0, 0, 0 });
+			for (auto code : { L"\uE701", L"\uE767" })
+			{
+				auto icon = Glyph(code, 16);
+				icon.Foreground(_Ink(255));
+				icon.Margin({ 0, 0, 8, 0 });
+				icon.VerticalAlignment(wux::VerticalAlignment::Center);
+				tray.Children().Append(icon);
+			}
+
+			_sample = wuxc::StackPanel();
+			_sample.VerticalAlignment(wux::VerticalAlignment::Center);
+			_time = wuxc::TextBlock();
+			_date = wuxc::TextBlock();
+			_sample.Children().Append(_time);
+			_sample.Children().Append(_date);
+			tray.Children().Append(_sample);
+
+			auto bell = Glyph(L"\uEA8F", 16);
+			bell.Foreground(_Ink(255));
+			bell.Margin({ 9, 0, 0, 0 });
+			bell.VerticalAlignment(wux::VerticalAlignment::Center);
+			tray.Children().Append(bell);
+			_body.Children().Append(tray);
+			_Preview();
+
+			_Section(L"Typography");
+			_Text(L"Font", &Settings::ClockFont, fonts);
+			_Choice(L"Weight", &Settings::ClockWeight, { { 0, L"Windows default" }, { 300, L"Light" }, { 400, L"Regular" }, { 500, L"Medium" }, { 600, L"Semibold" }, { 700, L"Bold" } });
+			_Choice(L"Time size", &Settings::ClockTimeSize, { { 0, L"1.2\u00D7 date size" }, { 11, L"11" }, { 12, L"12" }, { 13, L"13" }, { 14, L"14" }, { 15, L"15" }, { 16, L"16" }, { 18, L"18" } });
+			_Choice(L"Date size", &Settings::ClockDateSize, { { 9, L"9" }, { 10, L"10" }, { 11, L"11" }, { 12, L"12" }, { 13, L"13" }, { 14, L"14" } });
+			_Slider(L"Letter spacing", &Settings::ClockSpacing, -50, 200, 5, L"");
+			_Section(L"Position");
+			_Slider(L"Distance from tray icons", &Settings::ClockOffsetX, -4, 24, 1, L" px");
+			_Slider(L"Vertical position", &Settings::ClockOffsetY, -8, 8, 1, L" px");
+			_Slider(L"Space between time and date", &Settings::ClockLineGap, -4, 6, 1, L" px");
+			_Choice(L"Text alignment", &Settings::ClockAlign, { { 0, L"Left" }, { 1, L"Center" }, { 2, L"Right" } });
+			_Section(L"Content");
+			_Text(L"Date format", &Settings::ClockDateFormat, formats);
+			_Toggle(L"Show date", &Settings::ClockShowDate);
+			_Toggle(L"Show time", &Settings::ClockShowTime);
+		}
+		else if (page == 3)
+		{
+			bool isOn = values.Motion;
+			_Section(L"Animation");
+			_Toggle(L"Animations", &Settings::Motion, true);
+			_Slider(L"Speed", &Settings::MotionSpeed, 50, 200, 10, L"%", isOn);
+			_Slider(L"Intensity", &Settings::MotionIntensity, 0, 200, 10, L"%", isOn);
+			_Section(L"Where");
+			_Toggle(L"Opening Start", &Settings::MotionStart, false, isOn);
+			_Toggle(L"Opening search", &Settings::MotionSearch, false, isOn);
+			_Toggle(L"Hover", &Settings::MotionHover, false, isOn);
+			_Toggle(L"Press", &Settings::MotionPress, false, isOn);
+			_Toggle(L"Sections and folders", &Settings::MotionSections, false, isOn);
+			_Toggle(L"Menus", &Settings::MotionMenus, false, isOn);
+			_Toggle(L"Taskbar icons", &Settings::MotionTaskbar, false, isOn);
+		}
+		else
+		{
+			_Section(L"Startup");
+			_Toggle(L"Start with Windows", &Settings::Startup);
+			_Section(L"Recovery");
+			_Action(L"Turn off Umbra", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });
+			_Action(L"Reset all settings", L"Returns every option here to its default", [this]
+			{
+				_Update([](Settings& next)
+				{
+					int startup = next.Startup;
+					int dump = next.Dump;
+					next = Settings{};
+					next.Startup = startup;
+					next.Dump = dump;
+				});
+				_Paint();
+				Show(_page);
+			});
+		}
+
+		_scroll.UpdateLayout();
+		_scroll.ChangeView(nullptr, wf::IReference<double>(offset), nullptr, true);
+
+		if (isChanged && _shell->IsMotion(&Settings::MotionSections))
+			motion::Enter(_body, { 0, 14.f * values.MotionIntensity / 100, 0 }, 1, 280, 0, values.MotionSpeed / 100.f);
+	}
+
+	void Panel::_Preview()
+	{
+		const auto& values = _shell->Values;
+		wchar_t clock[64]{};
+		GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, clock, 64);
+		_time.Text(clock);
+		_date.Text(winrt::hstring(_shell->FormatDate()));
+
+		for (const auto& [block, size, isShown] : { std::tuple{ _time, ClockTimePixels(values), values.ClockShowTime }, std::tuple{ _date, ClockDatePixels(values), values.ClockShowDate } })
+		{
+			block.FontFamily(wuxm::FontFamily(values.ClockFont.empty() ? L"Segoe UI Variable Text" : values.ClockFont));
+			block.FontWeight({ uint16_t(values.ClockWeight ? values.ClockWeight : 400) });
+			block.FontSize(size);
+			block.LineStackingStrategy(wux::LineStackingStrategy::BlockLineHeight);
+			block.LineHeight(std::round(size * 1.2));
+			block.CharacterSpacing(values.ClockSpacing);
+			block.Foreground(_Ink(255));
+			block.HorizontalAlignment(values.ClockAlign == 0 ? wux::HorizontalAlignment::Left : values.ClockAlign == 1 ? wux::HorizontalAlignment::Center : wux::HorizontalAlignment::Right);
+			block.Visibility(isShown ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+		}
+
+		_date.Margin({ 0, double(values.ClockLineGap), 0, 0 });
+		_sample.Margin({ double(values.ClockOffsetX), 0, 0, 0 });
+		wuxm::TranslateTransform shift;
+		shift.Y(values.ClockOffsetY);
+		_sample.RenderTransform(shift);
+	}
+
+	void Panel::_Update(const std::function<void(Settings&)>& change)
+	{
+		auto next = _shell->Values;
+		change(next);
+		_shell->Commit(next);
+		if (_page == 2 && _sample)
+			_Preview();
+	}
+
+	void Panel::_Section(const wchar_t* title)
+	{
+		wuxc::TextBlock block;
+		block.Text(title);
+		block.FontFamily(TextFont());
+		block.FontSize(12);
+		block.Foreground(_Ink(140));
+		block.Margin({ 0, _body.Children().Size() ? 24.0 : 8.0, 0, 6 });
+		_body.Children().Append(block);
+	}
+
+	void Panel::_Row(const std::wstring& label, const wux::FrameworkElement& control, bool isEnabled)
+	{
+		wuxc::Grid row;
+		row.MinHeight(44);
+		row.Opacity(isEnabled ? 1 : .4);
+		row.ColumnDefinitions().Append(wuxc::ColumnDefinition());
+		wuxc::ColumnDefinition side;
+		side.Width(wux::GridLengthHelper::Auto());
+		row.ColumnDefinitions().Append(side);
+
+		wuxc::TextBlock block;
+		block.Text(label);
+		block.FontFamily(TextFont());
+		block.FontSize(14);
+		block.Foreground(_Ink(255));
+		block.TextWrapping(wux::TextWrapping::Wrap);
+		block.VerticalAlignment(wux::VerticalAlignment::Center);
+		block.Margin({ 0, 0, 16, 0 });
+		row.Children().Append(block);
+
+		control.VerticalAlignment(wux::VerticalAlignment::Center);
+		control.HorizontalAlignment(wux::HorizontalAlignment::Right);
+		if (auto input = control.try_as<wuxc::Control>())
+			input.IsEnabled(isEnabled);
+		wux::Automation::AutomationProperties::SetName(control, winrt::hstring(label));
+		wuxc::Grid::SetColumn(control, 1);
+		row.Children().Append(control);
+		_body.Children().Append(row);
+	}
+
+	void Panel::_Toggle(const wchar_t* label, int Settings::* member, bool isRefreshing, bool isEnabled)
+	{
+		wuxc::ToggleSwitch input;
+		input.IsOn(_shell->Values.*member);
+		input.OnContent(nullptr);
+		input.OffContent(nullptr);
+		input.MinWidth(0);
+		input.Margin({ 0, 0, -8, 0 });
+		input.Toggled(Guard([=, this](const wf::IInspectable& sender, auto&&)
+		{
+			int value = sender.as<wuxc::ToggleSwitch>().IsOn();
+			_Update([&](Settings& next) { next.*member = value; });
+			if (isRefreshing)
+				Show(_page);
+		}));
+		_Row(label, input, isEnabled);
+	}
+
+	void Panel::_Slider(const wchar_t* label, int Settings::* member, int low, int high, int step, const wchar_t* unit, bool isEnabled)
+	{
+		wuxc::TextBlock value;
+		value.Text(winrt::hstring(std::to_wstring(_shell->Values.*member) + unit));
+		value.FontFamily(TextFont());
+		value.FontSize(12);
+		value.Foreground(_Ink(150));
+		value.Width(44);
+		value.TextAlignment(wux::TextAlignment::Right);
+		value.VerticalAlignment(wux::VerticalAlignment::Center);
+
+		wuxc::Slider input;
+		input.Width(168);
+		input.Minimum(low);
+		input.Maximum(high);
+		input.StepFrequency(step);
+		input.Value(_shell->Values.*member);
+		input.IsThumbToolTipEnabled(false);
+		input.IsEnabled(isEnabled);
+		wux::Automation::AutomationProperties::SetName(input, label);
+		input.ValueChanged(Guard([=, this, text = std::wstring(unit)](auto&&, const wuxcp::RangeBaseValueChangedEventArgs& change)
+		{
+			int number = int(std::lround(change.NewValue()));
+			value.Text(winrt::hstring(std::to_wstring(number) + text));
+			_Update([&](Settings& next) { next.*member = number; });
+		}));
+
+		wuxc::StackPanel group;
+		group.Orientation(wuxc::Orientation::Horizontal);
+		group.Spacing(8);
+		group.Children().Append(input);
+		group.Children().Append(value);
+		_Row(label, group, isEnabled);
+	}
+
+	void Panel::_Choice(const wchar_t* label, int Settings::* member, const std::vector<std::pair<int, std::wstring>>& choices, bool isEnabled)
+	{
+		wuxc::ComboBox input;
+		input.Width(176);
+		std::vector<int> keys;
+		for (const auto& [key, text] : choices)
+		{
+			input.Items().Append(winrt::box_value(winrt::hstring(text)));
+			keys.push_back(key);
+			if (key == _shell->Values.*member)
+				input.SelectedIndex(int(keys.size()) - 1);
+		}
+		input.SelectionChanged(Guard([=, this](const wf::IInspectable& sender, auto&&)
+		{
+			int index = sender.as<wuxc::ComboBox>().SelectedIndex();
+			if (index >= 0)
+				_Update([&](Settings& next) { next.*member = keys[index]; });
+		}));
+		_Row(label, input, isEnabled);
+	}
+
+	void Panel::_Text(const wchar_t* label, std::wstring Settings::* member, const std::vector<std::pair<std::wstring, std::wstring>>& choices)
+	{
+		auto items = choices;
+		const auto& current = _shell->Values.*member;
+		if (std::find_if(items.begin(), items.end(), [&](const auto& item) { return item.first == current; }) == items.end())
+			items.push_back({ current, current });
+
+		wuxc::ComboBox input;
+		input.Width(232);
+		std::vector<std::wstring> keys;
+		for (const auto& [key, text] : items)
+		{
+			input.Items().Append(winrt::box_value(winrt::hstring(text)));
+			keys.push_back(key);
+			if (key == current)
+				input.SelectedIndex(int(keys.size()) - 1);
+		}
+		input.SelectionChanged(Guard([=, this](const wf::IInspectable& sender, auto&&)
+		{
+			int index = sender.as<wuxc::ComboBox>().SelectedIndex();
+			if (index >= 0)
+				_Update([&](Settings& next) { next.*member = keys[index]; });
+		}));
+		_Row(label, input);
+	}
+
+	void Panel::_Color(const wchar_t* label, std::wstring Settings::* member, const std::vector<std::wstring>& swatches)
+	{
+		wuxc::StackPanel group;
+		group.Orientation(wuxc::Orientation::Horizontal);
+		group.Spacing(4);
+
+		auto choose = [=, this](const std::wstring& code)
+		{
+			_Update([&](Settings& next) { next.*member = code; });
+			_Paint();
+			Show(_page);
+		};
+
+		std::wstring current = _shell->Values.*member;
+		bool isListed = std::find(swatches.begin(), swatches.end(), current) != swatches.end();
+		auto items = swatches;
+		if (!isListed)
+			items.push_back(current);
+
+		for (const auto& code : items)
+		{
+			wuxs::Ellipse dot;
+			dot.Width(18);
+			dot.Height(18);
+			dot.Fill(wuxm::SolidColorBrush(code.empty() ? wu::ViewManagement::UISettings().GetColorValue(wu::ViewManagement::UIColorType::Accent) : ParseColor(code, 255)));
+			dot.Stroke(_Ink(code == current ? 255 : 60));
+			dot.StrokeThickness(code == current ? 2 : 1);
+
+			wuxc::Button button;
+			button.Width(30);
+			button.Height(30);
+			button.Padding({});
+			button.Content(dot);
+			FlattenButton(button, _Ink(255).Color());
+			auto name = code.empty() ? std::wstring(L"Windows accent") : code;
+			wux::Automation::AutomationProperties::SetName(button, winrt::hstring(name));
+			wuxc::ToolTipService::SetToolTip(button, winrt::box_value(winrt::hstring(name)));
+			button.Click(Guard([=](auto&&, auto&&) { choose(code); }));
+			group.Children().Append(button);
+		}
+
+		wuxc::ColorPicker picker;
+		picker.IsAlphaEnabled(false);
+		picker.IsHexInputVisible(false);
+		picker.IsColorChannelTextInputVisible(false);
+		picker.IsColorSliderVisible(true);
+		picker.Color(current.empty() ? AccentColor(_shell->Values) : ParseColor(current, 255));
+		picker.ColorChanged(Guard([=, this](auto&&, const wuxc::ColorChangedEventArgs& change)
+		{
+			auto color = change.NewColor();
+			wchar_t code[16];
+			swprintf(code, 16, L"#%02X%02X%02X", color.R, color.G, color.B);
+			_Update([&](Settings& next) { next.*member = code; });
+		}));
+
+		wuxc::Flyout flyout;
+		flyout.Content(picker);
+		flyout.Closed(Guard([=, this](auto&&, auto&&)
+		{
+			if (!_is_open)
+				return;
+			_Paint();
+			Show(_page);
+		}));
+
+		wuxc::Button more;
+		more.Width(30);
+		more.Height(30);
+		more.Padding({});
+		more.Content(Glyph(L"\uE790", 14));
+		FlattenButton(more, _Ink(255).Color());
+		more.Flyout(flyout);
+		wux::Automation::AutomationProperties::SetName(more, L"Custom color");
+		wuxc::ToolTipService::SetToolTip(more, winrt::box_value(L"Custom color"));
+		group.Children().Append(more);
+		_Row(label, group);
+	}
+
+	void Panel::_Action(const wchar_t* label, const wchar_t* caption, std::function<void()> action)
+	{
+		wuxc::TextBlock title;
+		title.Text(label);
+		title.FontFamily(TextFont());
+		title.FontSize(14);
+		title.Foreground(_Ink(255));
+
+		wuxc::TextBlock note;
+		note.Text(caption);
+		note.FontFamily(TextFont());
+		note.FontSize(12);
+		note.Foreground(_Ink(140));
+
+		wuxc::StackPanel group;
+		group.Children().Append(title);
+		group.Children().Append(note);
+
+		wuxc::Button button;
+		button.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+		button.HorizontalContentAlignment(wux::HorizontalAlignment::Left);
+		button.Padding({ 12, 8, 12, 10 });
+		button.Margin({ -12, 0, 0, 0 });
+		button.Content(group);
+		FlattenButton(button, _Ink(255).Color());
+		wux::Automation::AutomationProperties::SetName(button, label);
+		button.Click(Guard([action](auto&&, auto&&) { action(); }));
+		_body.Children().Append(button);
+	}
+}

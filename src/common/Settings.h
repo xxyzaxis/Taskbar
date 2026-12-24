@@ -1,0 +1,325 @@
+#pragma once
+#include <windows.h>
+#include <string>
+#include <vector>
+#include <functional>
+
+namespace umbra
+{
+	struct Settings
+	{
+		int Enabled = 1;
+		int Startup = 0;
+		int Dump = 0;
+
+		std::wstring StartColor = L"#000000";
+		int StartOpacity = 100;
+		int StartBlur = 0;
+		int StartHideBorders = 1;
+		int StartTheme = 0;
+		std::wstring Accent;
+
+		int TaskbarTransparent = 1;
+		int TaskbarOpacity = 0;
+		int TaskbarBlur = 0;
+		int TaskbarHideBorder = 1;
+		int TaskbarIndicators = 1;
+		int TaskbarSearch = -1;
+		int TaskbarTaskView = -1;
+		int TaskbarAlign = -1;
+		int TaskbarAutoHide = -1;
+
+		std::wstring ClockFont = L"Bahnschrift SemiCondensed";
+		int ClockWeight = 400;
+		int ClockTimeSize = 0;
+		int ClockDateSize = 11;
+		int ClockSpacing = 15;
+		int ClockLineGap = 0;
+		int ClockAlign = 0;
+		int ClockOffsetX = 0;
+		int ClockOffsetY = 0;
+		int ClockShowDate = 1;
+		int ClockShowTime = 1;
+		std::wstring ClockDateFormat = L"d MMMM yyyy";
+
+		int Motion = 1;
+		int MotionSpeed = 100;
+		int MotionIntensity = 100;
+		int MotionStart = 1;
+		int MotionHover = 1;
+		int MotionPress = 1;
+		int MotionSections = 1;
+		int MotionMenus = 1;
+		int MotionTaskbar = 1;
+		int MotionSearch = 1;
+
+		bool operator==(const Settings&) const = default;
+	};
+
+	inline double ClockTimePixels(const Settings& settings)
+	{
+		return settings.ClockTimeSize ? settings.ClockTimeSize : (settings.ClockDateSize ? settings.ClockDateSize : 12) * 1.2;
+	}
+
+	inline double ClockDatePixels(const Settings& settings)
+	{
+		return settings.ClockDateSize ? settings.ClockDateSize : 12;
+	}
+
+	struct IntField
+	{
+		const char* Key;
+		int Settings::* Member;
+		int Min;
+		int Max;
+	};
+
+	struct TextField
+	{
+		const char* Key;
+		std::wstring Settings::* Member;
+		bool IsColor;
+	};
+
+	inline const std::vector<IntField>& IntFields()
+	{
+		static const std::vector<IntField> fields{
+			{ "general.enabled", &Settings::Enabled, 0, 1 },
+			{ "general.startup", &Settings::Startup, 0, 1 },
+			{ "general.dump", &Settings::Dump, 0, 1000000 },
+			{ "start.opacity", &Settings::StartOpacity, 0, 100 },
+			{ "start.blur", &Settings::StartBlur, 0, 1 },
+			{ "start.hideborders", &Settings::StartHideBorders, 0, 1 },
+			{ "start.theme", &Settings::StartTheme, 0, 3 },
+			{ "taskbar.transparent", &Settings::TaskbarTransparent, 0, 1 },
+			{ "taskbar.opacity", &Settings::TaskbarOpacity, 0, 100 },
+			{ "taskbar.blur", &Settings::TaskbarBlur, 0, 1 },
+			{ "taskbar.hideborder", &Settings::TaskbarHideBorder, 0, 1 },
+			{ "taskbar.indicators", &Settings::TaskbarIndicators, 0, 1 },
+			{ "taskbar.search", &Settings::TaskbarSearch, -1, 3 },
+			{ "taskbar.taskview", &Settings::TaskbarTaskView, -1, 1 },
+			{ "taskbar.align", &Settings::TaskbarAlign, -1, 1 },
+			{ "taskbar.autohide", &Settings::TaskbarAutoHide, -1, 1 },
+			{ "clock.weight", &Settings::ClockWeight, 0, 900 },
+			{ "clock.timesize", &Settings::ClockTimeSize, 0, 20 },
+			{ "clock.datesize", &Settings::ClockDateSize, 0, 16 },
+			{ "clock.align", &Settings::ClockAlign, 0, 2 },
+			{ "clock.offsetx", &Settings::ClockOffsetX, -4, 24 },
+			{ "clock.offsety", &Settings::ClockOffsetY, -8, 8 },
+			{ "clock.spacing", &Settings::ClockSpacing, -50, 200 },
+			{ "clock.linegap", &Settings::ClockLineGap, -4, 6 },
+			{ "clock.showdate", &Settings::ClockShowDate, 0, 1 },
+			{ "clock.showtime", &Settings::ClockShowTime, 0, 1 },
+			{ "motion.enabled", &Settings::Motion, 0, 1 },
+			{ "motion.speed", &Settings::MotionSpeed, 50, 200 },
+			{ "motion.intensity", &Settings::MotionIntensity, 0, 200 },
+			{ "motion.start", &Settings::MotionStart, 0, 1 },
+			{ "motion.hover", &Settings::MotionHover, 0, 1 },
+			{ "motion.press", &Settings::MotionPress, 0, 1 },
+			{ "motion.sections", &Settings::MotionSections, 0, 1 },
+			{ "motion.menus", &Settings::MotionMenus, 0, 1 },
+			{ "motion.taskbar", &Settings::MotionTaskbar, 0, 1 },
+			{ "motion.search", &Settings::MotionSearch, 0, 1 },
+		};
+		return fields;
+	}
+
+	inline const std::vector<TextField>& TextFields()
+	{
+		static const std::vector<TextField> fields{
+			{ "start.color", &Settings::StartColor, true },
+			{ "accent.color", &Settings::Accent, true },
+			{ "clock.font", &Settings::ClockFont, false },
+			{ "clock.dateformat", &Settings::ClockDateFormat, false },
+		};
+		return fields;
+	}
+
+	inline std::wstring Widen(const std::string& text)
+	{
+		int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
+		std::wstring wide(length, L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), wide.data(), length);
+		return wide;
+	}
+
+	inline std::string Narrow(const std::wstring& text)
+	{
+		int length = WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
+		std::string narrow(length, '\0');
+		WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), narrow.data(), length, nullptr, nullptr);
+		return narrow;
+	}
+
+	inline bool IsColorText(const std::wstring& text)
+	{
+		if (text.empty())
+			return true;
+
+		if (text.size() != 7 || text[0] != L'#')
+			return false;
+
+		return text.find_first_not_of(L"0123456789abcdefABCDEF", 1) == std::wstring::npos;
+	}
+
+	inline bool IsDarkColor(const std::wstring& text)
+	{
+		unsigned color = text.size() == 7 ? wcstoul(text.c_str() + 1, nullptr, 16) : 0;
+		return .2126 * ((color >> 16) & 255) + .7152 * ((color >> 8) & 255) + .0722 * (color & 255) < 115;
+	}
+
+	inline int WindowsMode(const Settings& settings)
+	{
+		if (settings.StartTheme == 1)
+			return -1;
+		if (settings.StartTheme > 1)
+			return settings.StartTheme == 2;
+		return !IsDarkColor(settings.StartColor);
+	}
+
+	inline Settings ParseSettings(const std::string& text)
+	{
+		Settings settings;
+
+		size_t start = text.rfind("\xEF\xBB\xBF", 0) == 0 ? 3 : 0;
+		while (start < text.size())
+		{
+			size_t end = text.find('\n', start);
+			if (end == std::string::npos)
+				end = text.size();
+
+			std::string line = text.substr(start, end - start);
+			start = end + 1;
+
+			while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+				line.pop_back();
+
+			size_t split = line.find('=');
+			if (split == std::string::npos)
+				continue;
+
+			std::string key = line.substr(0, split);
+			std::string value = line.substr(split + 1);
+
+			for (const auto& field : IntFields())
+			{
+				if (key != field.Key)
+					continue;
+
+				char* rest = nullptr;
+				long number = strtol(value.c_str(), &rest, 10);
+				if (rest != value.c_str() && *rest == '\0')
+					settings.*field.Member = int(number < field.Min ? field.Min : number > field.Max ? field.Max : number);
+			}
+
+			for (const auto& field : TextFields())
+			{
+				if (key != field.Key)
+					continue;
+
+				std::wstring wide = Widen(value);
+				if (wide.size() <= 128 && (!field.IsColor || IsColorText(wide)))
+					settings.*field.Member = wide;
+			}
+		}
+
+		if (settings.StartColor.empty())
+			settings.StartColor = L"#000000";
+
+		return settings;
+	}
+
+	inline std::string FormatSettings(const Settings& settings)
+	{
+		std::string text;
+
+		for (const auto& field : IntFields())
+			text += std::string(field.Key) + "=" + std::to_string(settings.*field.Member) + "\r\n";
+
+		for (const auto& field : TextFields())
+			text += std::string(field.Key) + "=" + Narrow(settings.*field.Member) + "\r\n";
+
+		return text;
+	}
+
+	inline bool ReadAll(const std::wstring& path, std::string& text, size_t limit = 262144)
+	{
+		HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return false;
+
+		char buffer[4096];
+		DWORD count = 0;
+		text.clear();
+		bool isRead = true;
+		while ((isRead = ReadFile(file, buffer, sizeof(buffer), &count, nullptr)) && count && text.size() < limit)
+			text.append(buffer, count);
+
+		CloseHandle(file);
+		return isRead;
+	}
+
+	inline bool WriteAll(const std::wstring& path, const std::string& text)
+	{
+		std::wstring draft = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+		HANDLE file = CreateFileW(draft.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return false;
+
+		DWORD count = 0;
+		bool isWritten = WriteFile(file, text.data(), DWORD(text.size()), &count, nullptr) && count == text.size() && FlushFileBuffers(file);
+		CloseHandle(file);
+
+		for (int attempt = 0; isWritten && attempt < 10; attempt++)
+		{
+			if (MoveFileExW(draft.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+				return true;
+			Sleep(20);
+		}
+
+		DeleteFileW(draft.c_str());
+		return false;
+	}
+
+	inline bool TryLoadSettings(const std::wstring& path, Settings& settings)
+	{
+		std::string text;
+		for (int attempt = 0; attempt < 5; attempt++)
+		{
+			if (ReadAll(path, text) && !text.empty())
+			{
+				settings = ParseSettings(text);
+				return true;
+			}
+			Sleep(20);
+		}
+		return false;
+	}
+
+	inline Settings LoadSettings(const std::wstring& path)
+	{
+		Settings settings;
+		TryLoadSettings(path, settings);
+		return settings;
+	}
+
+	inline Settings MergeSettings(const Settings& stored, const Settings& baseline, const Settings& edited)
+	{
+		Settings merged = stored;
+
+		for (const auto& field : IntFields())
+			if (edited.*field.Member != baseline.*field.Member)
+				merged.*field.Member = edited.*field.Member;
+
+		for (const auto& field : TextFields())
+			if (edited.*field.Member != baseline.*field.Member)
+				merged.*field.Member = edited.*field.Member;
+
+		return merged;
+	}
+
+	inline bool SaveSettings(const std::wstring& path, const Settings& settings)
+	{
+		return WriteAll(path, FormatSettings(settings));
+	}
+}

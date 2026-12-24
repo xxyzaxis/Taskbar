@@ -1,0 +1,140 @@
+#pragma once
+#include "Pch.h"
+
+namespace umbra
+{
+	enum class Host { Explorer, Start, Search, Other };
+
+	struct Override
+	{
+		winrt::weak_ref<wux::DependencyObject> Target;
+		wux::DependencyProperty Property{ nullptr };
+		wf::IInspectable Original;
+		wf::IInspectable Value;
+		int64_t Token = 0;
+	};
+
+	enum class Role
+	{
+		None,
+		TaskbarFill,
+		TaskbarStroke,
+		TaskbarSearch,
+		TaskbarField,
+		FieldText,
+		FieldInput,
+		TaskbarIndicator,
+		TaskbarItem,
+		ClockDate,
+		ClockTime,
+		Surface,
+		Card,
+		Shadow,
+		Outline,
+		Divider,
+		FieldBorder,
+		Menu,
+		Tile,
+		Section,
+		PowerButton,
+	};
+
+	struct Tracked
+	{
+		void* Key = nullptr;
+		Role Kind = Role::None;
+		winrt::weak_ref<wux::FrameworkElement> Element;
+	};
+
+	std::wstring RootFolder();
+	std::wstring SettingsPath();
+	Host CurrentHost();
+	void Log(const std::wstring& text);
+	wu::Color ParseColor(const std::wstring& text, uint8_t alpha);
+	wu::Color AccentColor(const Settings& settings);
+
+	template <typename T>
+	auto Guard(T action)
+	{
+		return [action = std::move(action)](auto&&... arguments)
+		{
+			try
+			{
+				action(arguments...);
+			}
+			catch (...)
+			{
+				static int count = 0;
+				if (count++ < 5)
+					Log(L"handler failed " + std::to_wstring(winrt::to_hresult()));
+			}
+		};
+	}
+
+	class Panel;
+
+	class Shell
+	{
+	public:
+		static Shell* Current();
+		static Shell* Ensure();
+		static void Broadcast();
+
+		Settings Values;
+
+		void OnAdded(const wux::FrameworkElement& element, std::wstring_view type, std::wstring_view name);
+		void Track(const wux::FrameworkElement& element, Role role);
+		void Reload();
+		void Commit(const Settings& settings);
+		void Refresh();
+		void Apply(Tracked& item);
+		void Set(const wux::DependencyObject& target, const wux::DependencyProperty& property, const wf::IInspectable& value);
+		void Unset(const wux::DependencyObject& target, const wux::DependencyProperty& property);
+		void Dump(const wux::DependencyObject& root, const std::wstring& label);
+		void PlayOpen();
+		void Forget(IUnknown* registry, InstanceHandle handle);
+		bool IsMotion(int Settings::* toggle) const;
+		wuxm::Brush StartBrush() const;
+		std::wstring FormatDate() const;
+
+	private:
+		Shell();
+		static LRESULT CALLBACK _Procedure(HWND window, UINT message, WPARAM first, LPARAM second);
+		void _Prepare(Tracked& item, const wux::FrameworkElement& element);
+		void _PlaceClock(const wux::FrameworkElement& time);
+		void _PlaceSearchIcon(const wux::FrameworkElement& label);
+		void _WatchWindow();
+		void _Prune();
+		void _DumpAll();
+		void _Save();
+
+		HWND _window = nullptr;
+		bool _is_applying = false;
+		bool _is_save_pending = false;
+		bool _is_window_watched = false;
+		int _last_dump = 0;
+		size_t _prune_mark = 256;
+		Settings _baseline;
+		IUnknown* _registry = nullptr;
+		std::vector<InstanceHandle> _releases;
+		std::set<void*> _scaled;
+		std::set<void*> _sections;
+		std::map<std::pair<void*, void*>, Override> _overrides;
+		std::vector<Tracked> _tracked;
+		Panel* _panel = nullptr;
+	};
+
+	namespace motion
+	{
+		struct Curve
+		{
+			wfn::float2 First;
+			wfn::float2 Second;
+		};
+
+		void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed);
+		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, int delay, float speed);
+		void AttachImplicit(const wux::UIElement& element, float distance, int milliseconds, float speed);
+		void DetachImplicit(const wux::UIElement& element);
+	}
+}

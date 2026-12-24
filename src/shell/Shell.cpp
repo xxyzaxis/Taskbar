@@ -1,0 +1,1011 @@
+#include "Shell.h"
+#include "Panel.h"
+
+namespace umbra
+{
+	static thread_local Shell* current_shell = nullptr;
+	static std::mutex windows_lock;
+	static std::vector<HWND> windows;
+
+	static wf::IInspectable Box(double value)
+	{
+		return winrt::box_value(value);
+	}
+
+	static wuxm::SolidColorBrush Solid(wu::Color color)
+	{
+		return wuxm::SolidColorBrush(color);
+	}
+
+	static bool IsSame(const wf::IInspectable& first, const wf::IInspectable& second)
+	{
+		if (first == second)
+			return true;
+		if (!first || !second || first == wux::DependencyProperty::UnsetValue())
+			return false;
+
+		auto left = first.try_as<wf::IPropertyValue>();
+		auto right = second.try_as<wf::IPropertyValue>();
+		if (left && right && left.Type() == right.Type())
+		{
+			if (left.Type() == wf::PropertyType::Double)
+				return left.GetDouble() == right.GetDouble();
+			if (left.Type() == wf::PropertyType::Int32)
+				return left.GetInt32() == right.GetInt32();
+			if (left.Type() == wf::PropertyType::String)
+				return left.GetString() == right.GetString();
+		}
+
+		if (auto a = first.try_as<wux::Thickness>(), b = second.try_as<wux::Thickness>(); a && b)
+			return *a == *b;
+		if (auto a = first.try_as<wux::Visibility>(), b = second.try_as<wux::Visibility>(); a && b)
+			return *a == *b;
+		if (auto a = first.try_as<wux::HorizontalAlignment>(), b = second.try_as<wux::HorizontalAlignment>(); a && b)
+			return *a == *b;
+		return false;
+	}
+
+	static wux::DependencyObject FindParent(const wux::DependencyObject& element, std::wstring_view type)
+	{
+		auto parent = wuxm::VisualTreeHelper::GetParent(element);
+		for (int depth = 0; parent && depth < 40; depth++)
+		{
+			if (winrt::get_class_name(parent) == type)
+				return parent;
+			parent = wuxm::VisualTreeHelper::GetParent(parent);
+		}
+		return nullptr;
+	}
+
+	static wux::DependencyObject FindTop(const wux::DependencyObject& element)
+	{
+		wux::DependencyObject top = element;
+		while (auto parent = wuxm::VisualTreeHelper::GetParent(top))
+			top = parent;
+		return top;
+	}
+
+	std::wstring RootFolder()
+	{
+		static std::wstring folder = []
+		{
+			HMODULE module = nullptr;
+			GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&RootFolder), &module);
+
+			wchar_t path[1024]{};
+			GetModuleFileNameW(module, path, 1024);
+			std::wstring text = path;
+			text = text.substr(0, text.find_last_of(L'\\'));
+			return text.substr(0, text.find_last_of(L'\\'));
+		}();
+		return folder;
+	}
+
+	std::wstring SettingsPath()
+	{
+		return RootFolder() + L"\\data\\settings.ini";
+	}
+
+	Host CurrentHost()
+	{
+		static Host host = []
+		{
+			wchar_t path[1024]{};
+			GetModuleFileNameW(nullptr, path, 1024);
+			std::wstring name = path;
+			name = name.substr(name.find_last_of(L'\\') + 1);
+			if (_wcsicmp(name.c_str(), L"explorer.exe") == 0)
+				return Host::Explorer;
+			if (_wcsicmp(name.c_str(), L"StartMenuExperienceHost.exe") == 0)
+				return Host::Start;
+			if (_wcsicmp(name.c_str(), L"SearchHost.exe") == 0)
+				return Host::Search;
+			return Host::Other;
+		}();
+		return host;
+	}
+
+	void Log(const std::wstring& text)
+	{
+		OutputDebugStringW((L"[Umbra] " + text).c_str());
+
+		std::wstring path = RootFolder() + L"\\data\\shell-" + std::to_wstring(int(CurrentHost())) + L".log";
+		WIN32_FILE_ATTRIBUTE_DATA data{};
+		bool isLarge = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) && data.nFileSizeLow > 65536;
+
+		HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, isLarge ? CREATE_ALWAYS : OPEN_ALWAYS, 0, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return;
+
+		SYSTEMTIME time{};
+		GetLocalTime(&time);
+		wchar_t stamp[64];
+		swprintf(stamp, 64, L"%04d-%02d-%02d %02d:%02d:%02d ", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
+
+		std::string line = Narrow(stamp + text + L"\r\n");
+		DWORD count = 0;
+		WriteFile(file, line.data(), DWORD(line.size()), &count, nullptr);
+		CloseHandle(file);
+	}
+
+	wu::Color ParseColor(const std::wstring& text, uint8_t alpha)
+	{
+		unsigned value = text.size() == 7 ? wcstoul(text.c_str() + 1, nullptr, 16) : 0;
+		return { alpha, uint8_t(value >> 16), uint8_t(value >> 8), uint8_t(value) };
+	}
+
+	wu::Color AccentColor(const Settings& settings)
+	{
+		if (!settings.Accent.empty())
+			return ParseColor(settings.Accent, 255);
+		return wu::ViewManagement::UISettings().GetColorValue(wu::ViewManagement::UIColorType::Accent);
+	}
+
+	Shell* Shell::Current()
+	{
+		return current_shell;
+	}
+
+	Shell* Shell::Ensure()
+	{
+		if (!current_shell)
+			current_shell = new Shell();
+		return current_shell;
+	}
+
+	void Shell::Broadcast()
+	{
+		std::lock_guard guard(windows_lock);
+		for (HWND window : windows)
+			PostMessageW(window, WM_APP + 1, 0, 0);
+	}
+
+	Shell::Shell()
+	{
+		Values = LoadSettings(SettingsPath());
+		_baseline = Values;
+		_last_dump = Values.Dump;
+
+		WNDCLASSW definition{};
+		definition.lpfnWndProc = _Procedure;
+		definition.hInstance = GetModuleHandleW(nullptr);
+		definition.lpszClassName = L"Umbra.Shell";
+		RegisterClassW(&definition);
+
+		_window = CreateWindowExW(0, L"Umbra.Shell", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, definition.hInstance, nullptr);
+		if (!_window)
+		{
+			Log(L"message window failed " + std::to_wstring(GetLastError()));
+			return;
+		}
+
+		SetWindowLongPtrW(_window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+		std::lock_guard guard(windows_lock);
+		windows.push_back(_window);
+	}
+
+	LRESULT CALLBACK Shell::_Procedure(HWND window, UINT message, WPARAM first, LPARAM second)
+	{
+		auto shell = reinterpret_cast<Shell*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+		if (!shell)
+			return DefWindowProcW(window, message, first, second);
+
+		try
+		{
+			if (message == WM_APP + 1)
+				shell->Reload();
+			else if (message == WM_APP + 2)
+			{
+				std::vector<InstanceHandle> handles;
+				handles.swap(shell->_releases);
+				std::sort(handles.begin(), handles.end());
+				handles.erase(std::unique(handles.begin(), handles.end()), handles.end());
+				for (auto handle : handles)
+					static_cast<IDiagnosticsRegistry*>(shell->_registry)->UnregisterInstance(handle);
+			}
+			else if (message == WM_NCDESTROY)
+			{
+				std::lock_guard guard(windows_lock);
+				std::erase(windows, window);
+				SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+			}
+			else if (message == WM_APP + 3)
+			{
+				auto items = shell->_tracked;
+				for (auto& item : items)
+					if (item.Kind == Role::PowerButton)
+						shell->Apply(item);
+			}
+			else if (message == WM_TIMER && first == 1)
+			{
+				KillTimer(window, 1);
+				shell->_Save();
+			}
+			else
+				return DefWindowProcW(window, message, first, second);
+		}
+		catch (...)
+		{
+			Log(L"message failed " + std::to_wstring(winrt::to_hresult()));
+		}
+		return 0;
+	}
+
+	void Shell::Reload()
+	{
+		if (_is_save_pending)
+			return;
+
+		Settings next;
+		if (!TryLoadSettings(SettingsPath(), next))
+			return;
+
+		_baseline = next;
+		if (next == Values)
+			return;
+
+		Values = next;
+		Refresh();
+
+		if (_panel)
+			_panel->Sync();
+
+		if (Values.Dump == _last_dump)
+			return;
+
+		_last_dump = Values.Dump;
+		_DumpAll();
+	}
+
+	void Shell::Forget(IUnknown* registry, InstanceHandle handle)
+	{
+		if (!handle || !_window)
+			return;
+
+		_registry = registry;
+		if (_releases.empty())
+			PostMessageW(_window, WM_APP + 2, 0, 0);
+		_releases.push_back(handle);
+	}
+
+	void Shell::_Save()
+	{
+		_is_save_pending = false;
+
+		Settings stored;
+		if (!TryLoadSettings(SettingsPath(), stored))
+			stored = _baseline;
+
+		auto merged = MergeSettings(stored, _baseline, Values);
+		if (merged != stored && !SaveSettings(SettingsPath(), merged))
+			Log(L"save failed " + std::to_wstring(GetLastError()));
+
+		_baseline = merged;
+		if (merged == Values)
+			return;
+
+		Values = merged;
+		Refresh();
+		if (_panel)
+			_panel->Sync();
+	}
+
+	void Shell::Commit(const Settings& settings)
+	{
+		Values = settings;
+		_is_save_pending = true;
+		SetTimer(_window, 1, 60, nullptr);
+		Refresh();
+	}
+
+	void Shell::Refresh()
+	{
+		_Prune();
+
+		if (!Values.Enabled)
+		{
+			auto active = _overrides;
+			for (const auto& [key, entry] : active)
+			{
+				try
+				{
+					if (auto target = entry.Target.get())
+						Unset(target, entry.Property);
+				}
+				catch (...)
+				{
+					Log(L"restore failed " + std::to_wstring(winrt::to_hresult()));
+				}
+			}
+
+			for (const auto& item : _tracked)
+				if (auto element = item.Element.get(); element && _scaled.contains(item.Key))
+					motion::ScaleTo(element, 1, 1, 1);
+			_scaled.clear();
+		}
+
+		auto items = _tracked;
+		for (auto& item : items)
+		{
+			try
+			{
+				Apply(item);
+			}
+			catch (...)
+			{
+				Log(L"apply failed " + std::to_wstring(int(item.Kind)) + L" " + std::to_wstring(winrt::to_hresult()));
+			}
+		}
+	}
+
+	void Shell::_Prune()
+	{
+		std::erase_if(_tracked, [](const Tracked& item) { return !item.Element.get(); });
+		std::erase_if(_overrides, [](const auto& entry) { return !entry.second.Target.get(); });
+		std::set<void*> live;
+		for (const auto& item : _tracked)
+			live.insert(item.Key);
+		std::erase_if(_scaled, [&](void* key) { return !live.contains(key); });
+		std::erase_if(_sections, [&](void* key) { return !live.contains(key); });
+		_prune_mark = std::max<size_t>(256, _tracked.size() * 2);
+	}
+
+	void Shell::Set(const wux::DependencyObject& target, const wux::DependencyProperty& property, const wf::IInspectable& value)
+	{
+		std::pair<void*, void*> key{ winrt::get_abi(target), winrt::get_abi(property) };
+
+		auto found = _overrides.find(key);
+		if (found != _overrides.end() && !found->second.Target.get())
+		{
+			_overrides.erase(found);
+			found = _overrides.end();
+		}
+
+		if (found == _overrides.end())
+		{
+			Override entry;
+			entry.Target = winrt::make_weak(target);
+			entry.Property = property;
+			entry.Original = target.ReadLocalValue(property);
+			entry.Token = target.RegisterPropertyChangedCallback(property, [this, key](const wux::DependencyObject& sender, const wux::DependencyProperty& changed)
+			{
+				if (_is_applying || !Values.Enabled)
+					return;
+
+				auto active = _overrides.find(key);
+				if (active == _overrides.end())
+					return;
+
+				_is_applying = true;
+				try
+				{
+					auto local = sender.ReadLocalValue(changed);
+					if (!IsSame(local, active->second.Value))
+						active->second.Original = local;
+					sender.SetValue(changed, active->second.Value);
+				}
+				catch (...)
+				{
+				}
+				_is_applying = false;
+			});
+			found = _overrides.emplace(key, entry).first;
+		}
+
+		found->second.Value = value;
+		bool wasApplying = std::exchange(_is_applying, true);
+		try
+		{
+			target.SetValue(property, value);
+		}
+		catch (...)
+		{
+			_is_applying = wasApplying;
+			throw;
+		}
+		_is_applying = wasApplying;
+	}
+
+	void Shell::Unset(const wux::DependencyObject& target, const wux::DependencyProperty& property)
+	{
+		auto found = _overrides.find({ winrt::get_abi(target), winrt::get_abi(property) });
+		if (found == _overrides.end())
+			return;
+
+		auto entry = found->second;
+		_overrides.erase(found);
+
+		if (!entry.Target.get())
+			return;
+
+		target.UnregisterPropertyChangedCallback(property, entry.Token);
+		if (entry.Original == wux::DependencyProperty::UnsetValue())
+			target.ClearValue(property);
+		else
+			target.SetValue(property, entry.Original);
+	}
+
+	bool Shell::IsMotion(int Settings::* toggle) const
+	{
+		return Values.Enabled && Values.Motion && Values.*toggle && Values.MotionIntensity > 0;
+	}
+
+	wuxm::Brush Shell::StartBrush() const
+	{
+		auto color = ParseColor(Values.StartColor, 255);
+		if (Values.StartBlur)
+		{
+			wuxm::AcrylicBrush brush;
+			brush.BackgroundSource(wuxm::AcrylicBackgroundSource::HostBackdrop);
+			brush.TintColor(color);
+			brush.TintOpacity(Values.StartOpacity / 100.0);
+			brush.TintLuminosityOpacity(Values.StartOpacity / 100.0);
+			brush.FallbackColor(color);
+			return brush;
+		}
+
+		color.A = uint8_t(Values.StartOpacity * 255 / 100);
+		return Solid(color);
+	}
+
+	std::wstring Shell::FormatDate() const
+	{
+		wchar_t text[128]{};
+		if (!GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, nullptr, Values.ClockDateFormat.c_str(), text, 128, nullptr))
+			GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, text, 128, nullptr);
+		return text;
+	}
+
+	void Shell::OnAdded(const wux::FrameworkElement& element, std::wstring_view type, std::wstring_view name)
+	{
+		auto host = CurrentHost();
+
+		if (type.ends_with(L".MenuFlyoutPresenter"))
+			return Track(element, Role::Menu);
+
+		if (host == Host::Explorer)
+		{
+			if (name == L"BackgroundFill" || name == L"BackgroundStroke")
+			{
+				auto background = FindParent(element, L"Taskbar.TaskbarBackground").try_as<wux::FrameworkElement>();
+				if (background && background.Name() != L"HoverFlyoutBackgroundControl")
+					Track(element, name == L"BackgroundFill" ? Role::TaskbarFill : Role::TaskbarStroke);
+			}
+			else if (name == L"BackgroundElement" && (FindParent(element, L"SearchUx.SearchUI.SearchBoxButton") || FindParent(element, L"Taskbar.SearchBoxButton")))
+				Track(element, Role::TaskbarField);
+			else if (type == L"SearchUx.SearchUI.SearchButtonControl" || type == L"Taskbar.SearchBoxButton")
+				Track(element, Role::TaskbarSearch);
+			else if (name == L"SearchBoxTextBlock")
+				Track(element, Role::FieldText);
+			else if (name == L"RunningIndicator")
+				Track(element, Role::TaskbarIndicator);
+			else if (name == L"DateInnerTextBlock")
+				Track(element, Role::ClockDate);
+			else if (name == L"TimeInnerTextBlock")
+				Track(element, Role::ClockTime);
+			else if (type == L"Taskbar.TaskListButton" || type == L"Taskbar.ExperienceToggleButton" || type == L"SystemTray.OmniButton" || type == L"SystemTray.NotifyIconView" || type == L"SystemTray.ChevronIconView")
+				Track(element, Role::TaskbarItem);
+			return;
+		}
+
+		_WatchWindow();
+
+		if (name == L"PlaceholderText")
+			return Track(element, Role::FieldText);
+		if (name == L"SearchTextBox")
+			return Track(element, Role::FieldInput);
+
+		if (name == L"AcrylicBorder" || name == L"AppBorder" || name == L"AccentAppBorder")
+			Track(element, Role::Surface);
+		else if (name == L"TaskbarSearchBackground")
+			Track(element, Role::FieldBorder);
+		else if (type.ends_with(L".Border") && name.empty())
+		{
+			auto parent = wuxm::VisualTreeHelper::GetParent(element);
+			auto owner = parent ? wuxm::VisualTreeHelper::GetParent(parent) : nullptr;
+			auto kind = owner ? winrt::get_class_name(owner) : winrt::hstring();
+			auto direct = parent ? winrt::get_class_name(parent) : winrt::hstring();
+			if (kind == L"StartMenu.CategoryControl")
+				Track(element, Role::Card);
+			else if (kind == L"StartMenu.FolderModal" || kind == L"StartMenu.ExpandedFolderList" || direct == L"StartMenu.FolderModal")
+				Track(element, Role::Surface);
+		}
+		else if (name == L"AcrylicOverlay" || name == L"LayerBorder" || name == L"AccentLayerBorder")
+			Track(element, Role::Outline);
+		else if (name == L"RootGridDropShadow" || name == L"StartDropShadow" || name == L"RightCompanionDropShadow" || name == L"DropShadow" || name == L"dropshadow")
+			Track(element, Role::Shadow);
+		else if (name == L"BorderElement" && (FindParent(element, L"StartMenu.SearchBoxToggleButton") || FindParent(element, L"StartDocked.SearchBoxToggleButton")))
+			Track(element, Role::FieldBorder);
+		else if (type.ends_with(L".Rectangle") && name.empty() && host == Host::Start && FindParent(element, L"StartDocked.LauncherFrame"))
+			Track(element, Role::Divider);
+		else if (type == L"StartMenu.PinnedListTile" || type == L"StartDocked.AppListViewItem" || type == L"StartDocked.AllAppsGridListViewItem" || type == L"StartDocked.NavigationPaneButton" || type == L"StartMenu.CategoryControl")
+			Track(element, Role::Tile);
+		else if (type == L"StartMenu.FolderModal" || type == L"StartMenu.ExpandedFolderList" || type == L"StartDocked.AllAppsPane" || type == L"StartMenu.PinnedList")
+			Track(element, Role::Section);
+		else if (type == L"StartDocked.PowerOptionsView")
+			Track(element, Role::PowerButton);
+	}
+
+	void Shell::Track(const wux::FrameworkElement& element, Role role)
+	{
+		void* key = winrt::get_abi(element);
+		for (auto& item : _tracked)
+		{
+			if (item.Key != key)
+				continue;
+			if (item.Element.get())
+				return Apply(item);
+			item.Kind = Role::None;
+			item.Key = nullptr;
+		}
+
+		if (_tracked.size() > _prune_mark)
+			_Prune();
+
+		Tracked item;
+		item.Key = key;
+		item.Kind = role;
+		item.Element = winrt::make_weak(element);
+		_Prepare(item, element);
+		_tracked.push_back(item);
+		Apply(item);
+	}
+
+	void Shell::_Prepare(Tracked& item, const wux::FrameworkElement& element)
+	{
+		if (item.Kind == Role::ClockTime)
+		{
+			element.Loaded(Guard([this](const wf::IInspectable& sender, auto&&) { _PlaceClock(sender.as<wux::FrameworkElement>()); }));
+			element.RegisterPropertyChangedCallback(wuxc::TextBlock::TextProperty(), Guard([this](auto&&, auto&&)
+			{
+				auto items = _tracked;
+				for (auto& tracked : items)
+					if (tracked.Kind == Role::ClockDate)
+						Apply(tracked);
+			}));
+		}
+
+		if (item.Kind == Role::Menu)
+		{
+			element.Loaded(Guard([this](const wf::IInspectable& sender, auto&&)
+			{
+				if (IsMotion(&Settings::MotionMenus))
+					motion::Enter(sender.as<wux::UIElement>(), { 0, 6.f * Values.MotionIntensity / 100, 0 }, 1 - .03f * Values.MotionIntensity / 100, 220, 0, Values.MotionSpeed / 100.f);
+			}));
+		}
+
+		if (item.Kind == Role::TaskbarFill)
+		{
+			element.ActualThemeChanged(Guard([this, key = item.Key](auto&&, auto&&)
+			{
+				auto items = _tracked;
+				for (auto& tracked : items)
+					if (tracked.Key == key)
+						Apply(tracked);
+			}));
+		}
+
+		if (item.Kind == Role::PowerButton || item.Kind == Role::FieldText)
+		{
+			element.Loaded(Guard([this, key = item.Key](auto&&, auto&&)
+			{
+				auto items = _tracked;
+				for (auto& tracked : items)
+					if (tracked.Key == key)
+						Apply(tracked);
+			}));
+		}
+
+		if (item.Kind != Role::Tile && item.Kind != Role::TaskbarItem)
+			return;
+
+		auto react = [this, kind = item.Kind](int Settings::* toggle, float change, int milliseconds)
+		{
+			return wux::Input::PointerEventHandler(Guard([=, this](const wf::IInspectable& sender, auto&&)
+			{
+				auto target = sender.as<wux::UIElement>();
+				void* key = winrt::get_abi(sender.as<wux::FrameworkElement>());
+				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || Values.MotionTaskbar);
+				float amount = isAllowed ? change * Values.MotionIntensity / 100 : 0;
+				if (amount == 0 && !_scaled.contains(key))
+					return;
+
+				if (amount == 0)
+					_scaled.erase(key);
+				else
+					_scaled.insert(key);
+				motion::ScaleTo(target, 1 + amount, milliseconds, Values.MotionSpeed / 100.f);
+			}));
+		};
+
+		auto enter = react(&Settings::MotionHover, item.Kind == Role::Tile ? .035f : .06f, 260);
+		auto press = react(&Settings::MotionPress, -.05f, 120);
+		auto leave = react(&Settings::MotionHover, 0, 320);
+
+		element.AddHandler(wux::UIElement::PointerEnteredEvent(), winrt::box_value(enter), true);
+		element.AddHandler(wux::UIElement::PointerPressedEvent(), winrt::box_value(press), true);
+		element.AddHandler(wux::UIElement::PointerReleasedEvent(), winrt::box_value(enter), true);
+		element.AddHandler(wux::UIElement::PointerExitedEvent(), winrt::box_value(leave), true);
+		element.AddHandler(wux::UIElement::PointerCanceledEvent(), winrt::box_value(leave), true);
+		element.AddHandler(wux::UIElement::PointerCaptureLostEvent(), winrt::box_value(leave), true);
+	}
+
+	void Shell::Apply(Tracked& item)
+	{
+		auto element = item.Element.get();
+		if (!element)
+			return;
+
+		auto choose = [&](bool isActive, const wux::DependencyProperty& property, auto&& make)
+		{
+			if (Values.Enabled && isActive)
+				Set(element, property, make());
+			else
+				Unset(element, property);
+		};
+
+		switch (item.Kind)
+		{
+		case Role::TaskbarFill:
+			choose(true, wuxs::Shape::FillProperty(), [&]() -> wf::IInspectable
+			{
+				bool isLight = element.ActualTheme() == wux::ElementTheme::Light;
+				uint8_t channel = isLight ? 255 : 0;
+				uint8_t alpha = Values.TaskbarTransparent ? 0 : uint8_t(Values.TaskbarOpacity * 255 / 100);
+				if (!Values.TaskbarBlur)
+					return Solid({ alpha, channel, channel, channel });
+
+				wuxm::AcrylicBrush brush;
+				brush.BackgroundSource(wuxm::AcrylicBackgroundSource::HostBackdrop);
+				brush.TintColor({ 255, channel, channel, channel });
+				brush.TintOpacity(alpha / 255.0);
+				brush.TintLuminosityOpacity(alpha / 255.0);
+				brush.FallbackColor({ alpha, channel, channel, channel });
+				return brush;
+			});
+			break;
+
+		case Role::TaskbarStroke:
+			choose(Values.TaskbarHideBorder, wux::UIElement::OpacityProperty(), [] { return Box(0); });
+			break;
+
+		case Role::TaskbarSearch:
+			choose(WindowsMode(Values) >= 0, wux::FrameworkElement::RequestedThemeProperty(), [&] { return winrt::box_value(WindowsMode(Values) ? wux::ElementTheme::Light : wux::ElementTheme::Dark); });
+			break;
+
+		case Role::FieldText:
+			choose(WindowsMode(Values) >= 0, wuxc::TextBlock::ForegroundProperty(), [&]
+			{
+				uint8_t channel = WindowsMode(Values) ? 0 : 255;
+				return Solid({ 200, channel, channel, channel });
+			});
+			if (CurrentHost() == Host::Explorer)
+				_PlaceSearchIcon(element);
+			break;
+
+		case Role::FieldInput:
+			choose(WindowsMode(Values) >= 0, wuxc::Control::ForegroundProperty(), [&]
+			{
+				uint8_t channel = WindowsMode(Values) ? 0 : 255;
+				return Solid({ 255, channel, channel, channel });
+			});
+			break;
+
+		case Role::TaskbarField:
+			choose(Values.TaskbarTransparent, wuxc::Border::BackgroundProperty(), [] { return Solid({}); });
+			choose(Values.TaskbarTransparent, wuxc::Border::BorderBrushProperty(), [] { return Solid({}); });
+			break;
+
+		case Role::TaskbarIndicator:
+			choose(!Values.TaskbarIndicators, wux::UIElement::OpacityProperty(), [] { return Box(0); });
+			choose(!Values.Accent.empty(), wuxs::Shape::FillProperty(), [&] { return Solid(AccentColor(Values)); });
+			break;
+
+		case Role::ClockDate:
+			choose(!Values.ClockDateFormat.empty(), wuxc::TextBlock::TextProperty(), [&] { return winrt::box_value(winrt::hstring(FormatDate())); });
+			[[fallthrough]];
+
+		case Role::ClockTime:
+		{
+			bool isShown = item.Kind == Role::ClockDate ? Values.ClockShowDate : Values.ClockShowTime;
+			choose(!isShown, wux::UIElement::VisibilityProperty(), [] { return winrt::box_value(wux::Visibility::Collapsed); });
+			choose(!Values.ClockFont.empty(), wuxc::TextBlock::FontFamilyProperty(), [&] { return wuxm::FontFamily(Values.ClockFont); });
+			choose(Values.ClockWeight > 0, wuxc::TextBlock::FontWeightProperty(), [&] { return winrt::box_value(wu::Text::FontWeight{ uint16_t(Values.ClockWeight) }); });
+			double size = item.Kind == Role::ClockDate ? ClockDatePixels(Values) : ClockTimePixels(Values);
+			choose(true, wuxc::TextBlock::FontSizeProperty(), [&] { return Box(size); });
+			choose(true, wuxc::TextBlock::LineStackingStrategyProperty(), [] { return winrt::box_value(wux::LineStackingStrategy::BlockLineHeight); });
+			choose(true, wuxc::TextBlock::LineHeightProperty(), [&] { return Box(std::round(size * 1.2)); });
+			choose(true, wuxc::TextBlock::CharacterSpacingProperty(), [&] { return winrt::box_value(Values.ClockSpacing); });
+			choose(true, wux::FrameworkElement::HorizontalAlignmentProperty(), [&] { return winrt::box_value(Values.ClockAlign == 0 ? wux::HorizontalAlignment::Left : Values.ClockAlign == 1 ? wux::HorizontalAlignment::Center : wux::HorizontalAlignment::Right); });
+			choose(item.Kind == Role::ClockDate, wux::FrameworkElement::MarginProperty(), [&] { return winrt::box_value(wux::Thickness{ 0, double(Values.ClockLineGap), 0, 0 }); });
+			if (item.Kind == Role::ClockTime)
+				_PlaceClock(element);
+			break;
+		}
+
+		case Role::Surface:
+		{
+			choose(true, wuxc::Border::BackgroundProperty(), [&] { return StartBrush(); });
+			choose(Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [&] { return Solid({}); });
+			choose(Values.StartHideBorders, wuxc::Border::BorderThicknessProperty(), [] { return winrt::box_value(wux::Thickness{}); });
+			break;
+		}
+
+		case Role::Outline:
+			choose(true, wuxc::Border::BackgroundProperty(), [&] { return Solid({}); });
+			choose(Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [&] { return Solid({}); });
+			break;
+
+		case Role::Card:
+			choose(true, wuxc::Border::BackgroundProperty(), [] { return Solid({}); });
+			choose(Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [] { return Solid({}); });
+			break;
+
+		case Role::Shadow:
+			choose(Values.StartHideBorders, wux::UIElement::OpacityProperty(), [] { return Box(0); });
+			break;
+
+		case Role::Divider:
+			choose(Values.StartHideBorders, wux::UIElement::OpacityProperty(), [] { return Box(0); });
+			break;
+
+		case Role::FieldBorder:
+			choose(true, wuxc::Border::BackgroundProperty(), [&]
+			{
+				uint8_t channel = IsDarkColor(Values.StartColor) ? 255 : 0;
+				return Solid({ 18, channel, channel, channel });
+			});
+			choose(Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [&] { return Solid({}); });
+			break;
+
+		case Role::Menu:
+			if (CurrentHost() == Host::Explorer)
+				break;
+			choose(true, wuxc::Control::BackgroundProperty(), [&]
+			{
+				auto color = ParseColor(Values.StartColor, 255);
+				return Solid(color);
+			});
+			break;
+
+		case Role::Section:
+			if (IsMotion(&Settings::MotionSections))
+			{
+				motion::AttachImplicit(element, 14.f * Values.MotionIntensity / 100, 320, Values.MotionSpeed / 100.f);
+				_sections.insert(item.Key);
+			}
+			else if (_sections.erase(item.Key))
+				motion::DetachImplicit(element);
+			break;
+
+		case Role::PowerButton:
+			if (!_panel)
+				_panel = new Panel(this);
+			_panel->Attach(element);
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	void Shell::_PlaceClock(const wux::FrameworkElement& time)
+	{
+		auto stack = wuxm::VisualTreeHelper::GetParent(time).try_as<wuxc::StackPanel>();
+		auto frame = stack ? wuxm::VisualTreeHelper::GetParent(stack).try_as<wuxc::Grid>() : nullptr;
+		auto button = frame ? FindParent(frame, L"SystemTray.OmniButton").try_as<wux::FrameworkElement>() : nullptr;
+
+		auto choose = [this](const wux::DependencyObject& target, const wux::DependencyProperty& property, const wf::IInspectable& value)
+		{
+			if (Values.Enabled)
+				Set(target, property, value);
+			else
+				Unset(target, property);
+		};
+
+		if (stack)
+		{
+			wuxm::TranslateTransform shift;
+			shift.Y(Values.ClockOffsetY);
+			choose(stack, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{}));
+			choose(stack, wux::UIElement::RenderTransformProperty(), shift);
+		}
+
+		if (frame)
+			choose(frame, wuxc::Grid::PaddingProperty(), winrt::box_value(wux::Thickness{}));
+
+		if (button)
+			choose(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ double(Values.ClockOffsetX - 4), 0, 0, 0 }));
+	}
+
+	void Shell::_PlaceSearchIcon(const wux::FrameworkElement& label)
+	{
+		auto parent = wuxm::VisualTreeHelper::GetParent(label);
+		auto strip = parent ? parent.try_as<wuxc::Grid>() : nullptr;
+		if (!strip)
+			return;
+
+		wux::FrameworkElement icon{ nullptr };
+		wuxc::FontIcon glyph{ nullptr };
+		for (const auto& child : strip.Children())
+		{
+			auto item = child.try_as<wux::FrameworkElement>();
+			if (item && item.Name() == L"Icon")
+				icon = item;
+			else if (item && item.Name() == L"UmbraSearchIcon")
+				glyph = item.try_as<wuxc::FontIcon>();
+		}
+		if (!icon)
+			return;
+
+		DWORD isLightApps = 1;
+		DWORD size = sizeof(isLightApps);
+		RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &isLightApps, &size);
+
+		int mode = WindowsMode(Values);
+		if (!Values.Enabled || mode < 0 || bool(mode) == bool(isLightApps))
+		{
+			Unset(icon, wux::UIElement::OpacityProperty());
+			if (glyph)
+				glyph.Visibility(wux::Visibility::Collapsed);
+			return;
+		}
+
+		if (!glyph)
+		{
+			glyph = wuxc::FontIcon();
+			glyph.Name(L"UmbraSearchIcon");
+			glyph.Glyph(L"\uE721");
+			glyph.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+			glyph.FontSize(15);
+			glyph.IsHitTestVisible(false);
+			glyph.HorizontalAlignment(icon.HorizontalAlignment());
+			glyph.VerticalAlignment(wux::VerticalAlignment::Center);
+			glyph.Margin(icon.Margin());
+			wuxc::Grid::SetColumn(glyph, wuxc::Grid::GetColumn(icon));
+			wuxc::Grid::SetRow(glyph, wuxc::Grid::GetRow(icon));
+			strip.Children().Append(glyph);
+		}
+
+		uint8_t channel = mode ? 0 : 255;
+		glyph.Foreground(Solid({ 255, channel, channel, channel }));
+		glyph.Visibility(wux::Visibility::Visible);
+		Set(icon, wux::UIElement::OpacityProperty(), Box(0));
+	}
+
+	void Shell::_WatchWindow()
+	{
+		if (_is_window_watched)
+			return;
+
+		auto window = wux::Window::Current();
+		if (!window)
+			return;
+
+		_is_window_watched = true;
+		window.VisibilityChanged(Guard([this](auto&&, const wu::Core::VisibilityChangedEventArgs& change)
+		{
+			if (change.Visible())
+			{
+				PlayOpen();
+				PostMessageW(_window, WM_APP + 3, 0, 0);
+			}
+			else if (_panel)
+				_panel->Close(false);
+		}));
+	}
+
+	void Shell::PlayOpen()
+	{
+		auto toggle = CurrentHost() == Host::Search ? &Settings::MotionSearch : &Settings::MotionStart;
+		if (!IsMotion(toggle))
+			return;
+
+		auto window = wux::Window::Current();
+		if (!window || !window.Content())
+			return;
+
+		float amount = Values.MotionIntensity / 100.f;
+		motion::Enter(window.Content(), { 0, 22 * amount, 0 }, 1 - .02f * amount, 340, 0, Values.MotionSpeed / 100.f);
+	}
+
+	void Shell::_DumpAll()
+	{
+		DeleteFileW((RootFolder() + L"\\data\\tree-" + std::to_wstring(int(CurrentHost())) + L"-" + std::to_wstring(GetCurrentThreadId()) + L".txt").c_str());
+
+		Log(L"tracked " + std::to_wstring(_tracked.size()) + L" overrides " + std::to_wstring(_overrides.size()));
+
+		std::vector<void*> seen;
+		for (auto& item : _tracked)
+		{
+			auto element = item.Element.get();
+			if (!element)
+				continue;
+
+			auto top = FindTop(element);
+			void* key = winrt::get_abi(top);
+			if (std::find(seen.begin(), seen.end(), key) != seen.end())
+				continue;
+
+			seen.push_back(key);
+			Dump(top, L"root");
+		}
+	}
+
+	void Shell::Dump(const wux::DependencyObject& root, const std::wstring& label)
+	{
+		std::wstring text = L"== " + label + L"\r\n";
+
+		auto describe = [](const wf::IInspectable& value) -> std::wstring
+		{
+			if (!value)
+				return L"-";
+			if (auto solid = value.try_as<wuxm::SolidColorBrush>())
+			{
+				auto color = solid.Color();
+				wchar_t code[32];
+				swprintf(code, 32, L"#%02X%02X%02X%02X*%.2f", color.A, color.R, color.G, color.B, solid.Opacity());
+				return code;
+			}
+			return std::wstring(winrt::get_class_name(value));
+		};
+
+		std::function<void(const wux::DependencyObject&, int)> walk = [&](const wux::DependencyObject& node, int depth)
+		{
+			text += std::wstring(depth, L' ') + std::wstring(winrt::get_class_name(node));
+			if (auto element = node.try_as<wux::FrameworkElement>())
+			{
+				if (!element.Name().empty())
+					text += L"#" + std::wstring(element.Name());
+				text += L" " + std::to_wstring(int(element.ActualWidth())) + L"x" + std::to_wstring(int(element.ActualHeight()));
+				if (element.Visibility() == wux::Visibility::Collapsed)
+					text += L" collapsed";
+				auto spaced = [&](const wchar_t* label, wux::Thickness value)
+				{
+					if (value.Left || value.Top || value.Right || value.Bottom)
+						text += std::wstring(L" ") + label + L"=" + std::to_wstring(int(value.Left)) + L"," + std::to_wstring(int(value.Top)) + L"," + std::to_wstring(int(value.Right)) + L"," + std::to_wstring(int(value.Bottom));
+				};
+				spaced(L"margin", element.Margin());
+				if (auto grid = element.try_as<wuxc::Grid>())
+					spaced(L"padding", grid.Padding());
+				if (auto control = element.try_as<wuxc::Control>())
+					spaced(L"padding", control.Padding());
+				if (auto stack = element.try_as<wuxc::StackPanel>(); stack && stack.Spacing())
+					text += L" spacing=" + std::to_wstring(stack.Spacing());
+				if (element.MinWidth())
+					text += L" minwidth=" + std::to_wstring(int(element.MinWidth()));
+				if (element.Opacity() != 1)
+					text += L" opacity=" + std::to_wstring(element.Opacity());
+				auto id = wux::Automation::AutomationProperties::GetAutomationId(element);
+				if (!id.empty())
+					text += L" id=" + std::wstring(id);
+				if (depth && element.RequestedTheme() != wux::ElementTheme::Default)
+					text += L" theme=" + std::to_wstring(int(element.RequestedTheme()));
+			}
+			if (auto border = node.try_as<wuxc::Border>())
+				text += L" bg=" + describe(border.Background()) + L" line=" + describe(border.BorderBrush());
+			else if (auto control = node.try_as<wuxc::Control>())
+				text += L" bg=" + describe(control.Background());
+			else if (auto panel = node.try_as<wuxc::Panel>())
+				text += L" bg=" + describe(panel.Background());
+			else if (auto shape = node.try_as<wuxs::Shape>())
+				text += L" fill=" + describe(shape.Fill());
+			else if (auto block = node.try_as<wuxc::TextBlock>())
+				text += L" ink=" + describe(block.Foreground()) + L" text=" + std::wstring(block.Text());
+			text += L"\r\n";
+
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(node); index++)
+				walk(wuxm::VisualTreeHelper::GetChild(node, index), depth + 1);
+		};
+		walk(root, 0);
+
+		std::wstring path = RootFolder() + L"\\data\\tree-" + std::to_wstring(int(CurrentHost())) + L"-" + std::to_wstring(GetCurrentThreadId()) + L".txt";
+		std::string data = Narrow(text);
+		HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return;
+		DWORD count = 0;
+		WriteFile(file, data.data(), DWORD(data.size()), &count, nullptr);
+		CloseHandle(file);
+	}
+}
