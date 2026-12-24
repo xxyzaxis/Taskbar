@@ -1,8 +1,7 @@
 . ./tests/Common.ps1
 Prepare-Desktop
 [void](Shot 'before'); Key 0x5B; Start-Sleep 4; [void](Shot 'before-start'); Key 0x1B; Start-Sleep 1
-$exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'dist\Umbra-arm64.exe' } else { 'dist\Umbra-x64.exe' }
-$p = Start-Process $exe '--install --startup' -PassThru -Wait; "install exit $($p.ExitCode)"
+"install exit $(Umbra "--install --startup" $Exe)"
 Start-Sleep 12
 [void](Shot 'after')
 Key 0x5B; Start-Sleep 4; [void](Shot 'after-start')

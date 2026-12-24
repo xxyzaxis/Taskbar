@@ -75,3 +75,10 @@ function Prepare-Desktop {
 	(New-Object -ComObject Shell.Application).MinimizeAll()
 	Start-Sleep 2
 }
+function Umbra([string]$arguments, $exe = "$Base\Umbra.exe") {
+	$process = Start-Process $exe $arguments -PassThru
+	$null = $process.Handle
+	if (-not $process.WaitForExit(60000)) { $process.Kill(); return -1 }
+	$process.ExitCode
+}
+$Exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { "$PWD\dist\Umbra-arm64.exe" } else { "$PWD\dist\Umbra-x64.exe" }
