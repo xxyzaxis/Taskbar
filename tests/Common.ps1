@@ -87,12 +87,11 @@ function Find-Element($id, $property = 'AutomationIdProperty', $wait = 4) {
 	$until = (Get-Date).AddSeconds($wait)
 	$condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::$property), $id
 	do {
-		foreach ($process in Get-Process StartMenuExperienceHost, explorer, SearchHost -EA SilentlyContinue) {
-			$owner = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $process.Id
-			foreach ($window in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $owner)) {
-				$found = $window.FindFirst('Descendants', $condition)
-				if ($found) { return $found }
-			}
+		foreach ($pair in @('Windows.UI.Core.CoreWindow', 'Start'), @('Windows.UI.Core.CoreWindow', 'Search'), @('Shell_TrayWnd', $null)) {
+			$handle = [Native]::FindWindow($pair[0], $pair[1])
+			if ($handle -eq [IntPtr]::Zero) { continue }
+			$found = [Windows.Automation.AutomationElement]::FromHandle($handle).FindFirst('Descendants', $condition)
+			if ($found) { return $found }
 		}
 		Start-Sleep -Milliseconds 200
 	} while ((Get-Date) -lt $until)

@@ -4,7 +4,7 @@ Prepare-Desktop
 "install exit $(Umbra '--install --startup' $Exe)"
 Start-Sleep 12
 [void](Shot 'after')
-Key 0x5B; Start-Sleep 3; [void](Shot 'start')
+Key 0x1B; Start-Sleep 1; Key 0x5B; Start-Sleep 3; [void](Shot 'start')
 $tile = Find-Element 'Settings' 'NameProperty'; if ($tile) { $a = $tile.Current.BoundingRectangle; Move-To ([int]($a.X + 40)) ([int]($a.Y + 40)); Start-Sleep 1; [void](Shot 'hover') }
 "entry $(Click-Element 'UmbraEntry')"; [void](Shot 'panel0')
 foreach ($page in 1..4) { "page $page $(Click-Element "UmbraPage$page")"; [void](Shot "panel$page") }
