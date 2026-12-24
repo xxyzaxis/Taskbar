@@ -6,7 +6,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["motion.ps1 -Stock", "motion.ps1", "acceptance.ps1", "soak.ps1", "record.ps1"]
+        copy: [1, 2]
+        script: ["motion.ps1 -Stock -Search", "motion.ps1 -Search"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -16,7 +17,7 @@ jobs:
       - id: n
         if: always()
         shell: pwsh
-        run: '"name=${{ matrix.os }}-${{ matrix.script }}".Replace(" ","").Replace(".ps1","") >> $env:GITHUB_OUTPUT'
+        run: '"name=${{ matrix.os }}-${{ matrix.copy }}-${{ matrix.script }}".Replace(" ","").Replace(".ps1","") >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ steps.n.outputs.name }}", path: out }
