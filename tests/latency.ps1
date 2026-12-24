@@ -25,20 +25,22 @@ public static class Latency {
 $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
 $left, $top = if ($wide) { 543, 154 } else { 639, 294 }
 function Median($values) { $sorted = @($values | Sort-Object); $sorted[[int][math]::Floor($sorted.Count / 2)] }
-function Series($name, $count = 9, $rest = 1500) {
+function Series($name, $count = 8, $rest = 900) {
 	Key 0x1B; Click 200 700; Start-Sleep 2
-	$rows = foreach ($pass in 1..$count) { ,([Latency]::Measure($left + 40, $top + 90, 300, 260, 2500)); Key 0x1B; Start-Sleep -Milliseconds $rest }
+	$rows = foreach ($pass in 1..$count) { ,([Latency]::Measure($left + 40, $top + 90, 300, 260, 1500)); Key 0x1B; Start-Sleep -Milliseconds $rest }
 	Write-Host ("{0,-22} first {1,5:n0} ms  settled {2,5:n0} ms  frames {3,3}  all first: {4}" -f $name, (Median ($rows | % { $_[0] })), (Median ($rows | % { $_[1] })), (Median ($rows | % { $_[2] })), (($rows | % { '{0:n0}' -f $_[0] }) -join ' '))
 }
 Prepare-Desktop
 Key 0x5B; Start-Sleep 2; Key 0x1B; Start-Sleep 1
 Series 'stock'
-Series 'stock after idle' 2 25000
+Series 'stock after idle' 1 20000
 "install $(App '--install --startup' $Exe)"; Start-Sleep 9; Click 200 700; Start-Sleep 2
-Series 'app first opens' 3
-Series 'app'
-Series 'app after idle' 2 25000
-Setting 'motion.start' 0; Series 'app no start motion'; Setting 'motion.start' 1
-Setting 'motion.enabled' 0; Series 'app no motion'; Setting 'motion.enabled' 1
-Setting 'general.enabled' 0; Start-Sleep 5; Series 'app off'
+Series 'default'
+Series 'after idle' 1 20000
+[void](Shot 'before-place')
+foreach ($style in 0, 1, 6) { Setting 'open.style' $style; Series "style $style" 7 700 }
+Setting 'open.style' 2; Setting 'clock.position' 1; Series 'centered clock' 7 700
+Key 0x5B; Start-Sleep 1; [void](Shot 'open-default'); Key 0x1B; Start-Sleep 1
+Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 290 } else { 360 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B
+Get-Content "$Data\shell-1.log"
 exit 0
