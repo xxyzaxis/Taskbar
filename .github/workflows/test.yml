@@ -1,21 +1,22 @@
 name: test
-on:
-  push:
-    branches: ["ci-test"]
+on: { push: { branches: ["ci-test"] } }
 jobs:
   shell:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, record, soak]
+        script: ["acceptance.ps1", "record.ps1", "soak.ps1", "motion.ps1", "motion.ps1 -Previous"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
-        timeout-minutes: 12
-        run: ./tests/${{ matrix.script }}.ps1
+        run: ./tests/${{ matrix.script }}
+      - id: n
+        if: always()
+        shell: pwsh
+        run: '"name=${{ matrix.os }}-${{ matrix.script }}".Replace(" ","").Replace(".ps1","") >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.os }}-${{ matrix.script }}", path: out }
+        with: { name: "${{ steps.n.outputs.name }}", path: out }

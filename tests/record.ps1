@@ -18,7 +18,7 @@ $info = New-Object Diagnostics.ProcessStartInfo 'ffmpeg', "-y -f gdigrab -framer
 $info.RedirectStandardInput = $true; $info.UseShellExecute = $false
 $camera = [Diagnostics.Process]::Start($info)
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
-"install $(Umbra '--install --startup' $Exe)"; Start-Sleep 5; Key 0x1B; Click 1000 400; Start-Sleep 4
+"install $(App '--install --startup' $Exe)"; Start-Sleep 5; Key 0x1B; Click 1000 400; Start-Sleep 4
 Key 0x5B; Start-Sleep 2
 $row = $top + $(if ($wide) { 175 } else { 185 })
 Glide ($left + 60) ($row + 80) ($left + 80) $row; foreach ($column in 0..5) { Glide ($left + 80 + 96 * $column) $row ($left + 80 + 96 * [math]::Min(5, $column + 1)) $row 12; Start-Sleep -Milliseconds 260 }

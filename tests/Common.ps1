@@ -33,7 +33,7 @@ public static class Native {
 [void][Native]::SetProcessDPIAware()
 $Out = Join-Path $PWD 'out'
 New-Item -ItemType Directory -Force $Out | Out-Null
-$Base = "$env:LOCALAPPDATA\Programs\Umbra"
+$Base = "$env:LOCALAPPDATA\Programs\TaskbarStart"
 $Data = "$Base\data"
 $Ini = "$Data\settings.ini"
 $script:Results = @()
@@ -85,13 +85,13 @@ function Prepare-Desktop {
 	(New-Object -ComObject Shell.Application).MinimizeAll()
 	Start-Sleep 2
 }
-function Umbra([string]$arguments, $exe = "$Base\Umbra.exe") {
+function App([string]$arguments, $exe = "$Base\TaskbarStart.exe") {
 	$process = Start-Process $exe $arguments -PassThru
 	$null = $process.Handle
 	if (-not $process.WaitForExit(60000)) { $process.Kill(); return -1 }
 	$process.ExitCode
 }
-$Exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { "$PWD\dist\Umbra-arm64.exe" } else { "$PWD\dist\Umbra-x64.exe" }
+$Exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { "$PWD\dist\Setup-arm64.exe" } else { "$PWD\dist\Setup-x64.exe" }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Find-Element($id, $property = 'AutomationIdProperty', $wait = 4) {
 	$until = (Get-Date).AddSeconds($wait)
