@@ -66,12 +66,15 @@ function Setting($key, $value) {
 }
 function Foreground { $id = 0; [void][Native]::GetWindowThreadProcessId([Native]::GetForegroundWindow(), [ref]$id); (Get-Process -Id $id -EA SilentlyContinue).Name }
 function Prepare-Desktop {
+	New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | Out-Null
+	Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1 -Type DWord
 	foreach ($attempt in 1..5) {
 		Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, SystemSettings -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
 		Start-Sleep 1
 	}
 	"resize $([Native]::Resize(1920, 1080))"
 	Start-Sleep 3
+	Get-Process rundll32, SystemPropertiesAdvanced, SystemPropertiesPerformance, sysdm.cpl, wsl -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
 	(New-Object -ComObject Shell.Application).MinimizeAll()
 	Start-Sleep 2
 }
