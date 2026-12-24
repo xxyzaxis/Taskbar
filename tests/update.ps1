@@ -35,6 +35,13 @@ Check 'startup kept' ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Curren
 Check 'one module loaded' (@(Get-Process explorer | % { $_.Modules } | ? ModuleName -like 'style-*').Count -eq 1)
 Check 'background runs' (@(Get-Process TaskbarStart).Count -eq 1)
 Check 'installed file is the published one' ((Get-FileHash "$Base\TaskbarStart.exe").Hash -eq (Get-FileHash "$site\$latest\Setup-$arch.exe").Hash)
+[void](App '--uninstall --silent'); $until = (Get-Date).AddSeconds(25); while ((Test-Path $Base) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }; Start-Sleep 4
+$setup = Start-Process "$PWD\dist\test\Setup-$arch.exe" -PassThru; Start-Sleep 4; [void](Shot 'setup'); (New-Object -ComObject WScript.Shell).AppActivate($setup.Id) | Out-Null; Key 0x0D
+$until = (Get-Date).AddSeconds(45); while ((Get-ItemProperty $key -EA SilentlyContinue).DisplayVersion -ne $latest -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+Check 'old setup file installs the newest version' ((Get-ItemProperty $key -EA SilentlyContinue).DisplayVersion -eq $latest)
+Start-Sleep 6; $setup = Start-Process "$PWD\dist\test\Setup-$arch.exe" -PassThru; Start-Sleep 5; [void](Shot 'launcher'); $setup.CloseMainWindow() | Out-Null; Start-Sleep 1
+if (-not $setup.HasExited) { $setup.Kill() }
+Check 'launcher keeps the newest version' ((Get-ItemProperty $key).DisplayVersion -eq $latest)
 Stop-Process $Server -Force
 Get-Content "$Data\host.log"; Requests
 Write-Host "$(@($script:Results | ? Pass).Count) of $($script:Results.Count) passed"
