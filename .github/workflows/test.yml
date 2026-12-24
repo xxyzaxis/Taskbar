@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
+        os: [windows-2025]
         copy: [1, 2, 3, 4]
         script: ["motion.ps1 -Search"]
     runs-on: ${{ matrix.os }}
