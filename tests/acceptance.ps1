@@ -16,16 +16,12 @@ public static class Pixels {
 		foreach (var value in a) if ((value & 0xFFFFFF) == 0) same++;
 		return (double)same / a.Length; } }
 '@
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Scale { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, int value, IntPtr data, uint flags); }
-'@
 $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
 $left, $top, $width, $height = if ($wide) { 543, 154, 834, 866 } else { 639, 294, 642, 726 }
 $gear = if ($wide) { 1260, 987 } else { 1162, 985 }
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $mode = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-$empty = 1230, 1034, 90, 45
+$empty = 1400, 1034, 160, 45
 function Modules($name) { @(Get-Process $name -EA SilentlyContinue | % { $_.Modules } | ? ModuleName -like 'umbra-*') }
 function Is-Transparent($tag) { $image = Shot $tag; $score = [Pixels]::Same($image, $script:Wallpaper, $empty[0], $empty[1], $empty[2], $empty[3]); Check "taskbar transparent: $tag" ($score -gt .999) $score }
 function Open-Start { Key 0x1B; Start-Sleep -Milliseconds 500; Key 0x5B; Start-Sleep 2 }
@@ -36,7 +32,7 @@ $nativeMode = (Get-ItemProperty $mode).SystemUsesLightTheme
 $nativeLoad = (Get-Process explorer | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
 
 Check 'silent install' ((Umbra '--install --startup' $Exe) -eq 0)
-Start-Sleep 8; Key 0x1B; Start-Sleep 1
+Start-Sleep 5; Key 0x1B; Click 1000 500; Start-Sleep 6
 Check 'no window on start' (-not (Get-Process Umbra | ? MainWindowTitle))
 Check 'loaded in explorer' (Modules explorer)
 Check 'loaded in Start' (Modules StartMenuExperienceHost)
@@ -49,7 +45,7 @@ Is-Transparent 'umbra-taskbar'
 Setting 'taskbar.autohide' -1; Start-Sleep 1
 
 Open-Start; $image = Shot 'umbra-start'
-Check 'Start background is #000000' ([Pixels]::Black($image, $left + 12, $top + 60, 30, $height - 120) -eq 1)
+Check 'Start background is #000000' ([Pixels]::Black($image, $left + 4, $top + 60, 24, $height - 120) -eq 1)
 Check 'Start edges are #000000' (([Pixels]::Black($image, $left + 20, $top, $width - 40, 1) + [Pixels]::Black($image, $left, $top + 20, 1, $height - 40) + [Pixels]::Black($image, $left + $width - 1, $top + 20, 1, $height - 40)) -eq 3)
 Check 'Start footer has no divider' ([Pixels]::Black($image, $left + 60, $top + $height - 66, 300, 8) -eq 1)
 
@@ -65,11 +61,11 @@ Check 'panel closes to Start' ([Pixels]::Same($image, $before, $left, $top, $wid
 Key 0x1B; Start-Sleep 1
 
 Open-Start; Key 0x4E; Start-Sleep -Milliseconds 200; Key 0x4F; Start-Sleep 4; $image = Shot 'umbra-search'; Key 0x1B; Key 0x1B; Start-Sleep 1
-Check 'search edges are #000000' ([Pixels]::Black($image, $(if ($wide) { 545 } else { 560 }), 400, 4, 400) -eq 1)
+Check 'search edges are #000000' ([Pixels]::Black($image, $(if ($wide) { 546 } else { 578 }), 400, 4, 400) -eq 1)
 
 Get-Process StartMenuExperienceHost | Stop-Process -Force; Start-Sleep 5
 Open-Start; $image = Shot 'start-restarted'
-Check 'recovers from Start restart' ([Pixels]::Black($image, $left + 12, $top + 60, 30, 500) -eq 1)
+Check 'recovers from Start restart' ([Pixels]::Black($image, $left + 4, $top + 60, 24, 500) -eq 1)
 Key 0x1B
 
 foreach ($round in 1..2) {
@@ -84,8 +80,8 @@ Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = (G
 Check 'settings persist after relaunch' ((Get-Content $Ini) -contains 'clock.dateformat=yyyy-MM-dd')
 Setting 'clock.dateformat' 'd MMMM yyyy'
 
-[void][Scale]::SystemParametersInfo(0x9F, 2, [IntPtr]::Zero, 1); Start-Sleep 5; [void](Shot 'scale-150'); Open-Start; [void](Shot 'scale-150-start'); Key 0x1B
-[void][Scale]::SystemParametersInfo(0x9F, 0, [IntPtr]::Zero, 1); Start-Sleep 5
+[void][Native]::SystemParametersInfo(0x9F, 2, [IntPtr]::Zero, 1); Start-Sleep 5; [void](Shot 'scale-150'); Open-Start; [void](Shot 'scale-150-start'); Key 0x1B
+[void][Native]::SystemParametersInfo(0x9F, 0, [IntPtr]::Zero, 1); Start-Sleep 5
 Is-Transparent 'after-scale'
 
 $beforeStart = (Get-Process StartMenuExperienceHost).PrivateMemorySize64 / 1MB; $startId = (Get-Process StartMenuExperienceHost).Id
@@ -109,9 +105,17 @@ Key 0x11, 0x12, 0x10, 0x55; Start-Sleep 7; Is-Transparent 'killswitch-on'
 Check 'command turns off' ((Umbra '--off') -eq 0); Start-Sleep 3
 Check 'command turns on' ((Umbra '--on') -eq 0); Start-Sleep 5; Is-Transparent 'command-on'
 
+foreach ($round in 1..3) {
+	$process = Get-Process StartMenuExperienceHost -EA SilentlyContinue
+	if ($process) { [void][Native]::TerminateProcess([Native]::OpenProcess(1, $false, $process.Id), 3221225477) }
+	Start-Sleep 2; Key 0x5B; Start-Sleep 5; Key 0x1B
+}
+Check 'safe mode after three crashes' ((Get-Content $Ini) -contains 'general.enabled=0')
+[void](Umbra '--on'); Start-Sleep 6; Is-Transparent 'after-safe-mode'
+
 Copy-Item "$Data\*" $Out
 Get-Content "$Data\*.log" | Set-Content "$Out\all.log"
-Check 'uninstall' ((Umbra '--uninstall --silent') -eq 0); Start-Sleep 12; [void](Shot 'uninstalled')
+Check 'uninstall' ((Umbra '--uninstall --silent') -eq 0); Start-Sleep 12; [void](Shot 'uninstalled'); Check 'no stray window' (-not ((New-Object -ComObject Shell.Application).Windows() | % { $_ }))
 Check 'files removed' (-not (Test-Path $Base)) (Get-ChildItem $Base -Recurse -EA SilentlyContinue | % Name)
 Check 'startup entry removed' (-not (Get-ItemProperty $run).Umbra)
 Check 'uninstall entry removed' (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Umbra'))

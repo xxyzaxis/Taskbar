@@ -8,13 +8,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
+        script: [acceptance, record]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         timeout-minutes: 12
-        run: ./tests/run.ps1
+        run: ./tests/${{ matrix.script }}.ps1
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.os }}", path: out }
+        with: { name: "${{ matrix.os }}-${{ matrix.script }}", path: out }

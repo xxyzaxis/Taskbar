@@ -12,6 +12,10 @@ public static class Native {
 	[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 	[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT area);
 	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+	[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+	[DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+	[DllImport("kernel32.dll")] public static extern bool TerminateProcess(IntPtr process, uint code);
+	[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, int value, IntPtr data, uint flags);
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
 		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
 		public short SpecVersion, DriverVersion, Size, DriverExtra; public int Fields, X, Y, Orientation, FixedOutput;
@@ -39,7 +43,8 @@ function Check($name, $ok, $detail = '') {
 	Write-Host ("{0} {1} {2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $detail)
 }
 function Shot($name) {
-	$area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+	[void][Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
+	$area = New-Object Drawing.Rectangle 0, 0, $(if ($script:IsPrepared) { 1920 } else { 1024 }), $(if ($script:IsPrepared) { 1080 } else { 768 })
 	$image = New-Object Drawing.Bitmap $area.Width, $area.Height
 	$graphics = [Drawing.Graphics]::FromImage($image)
 	$graphics.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
@@ -73,6 +78,8 @@ function Prepare-Desktop {
 		Start-Sleep 1
 	}
 	"resize $([Native]::Resize(1920, 1080))"
+	$script:IsPrepared = $true
+	Get-Process WindowsTerminal, wsl -EA SilentlyContinue | ? { $_.MainWindowTitle -match 'wsl' } | Stop-Process -Force -EA SilentlyContinue
 	Start-Sleep 3
 	Get-Process rundll32, SystemPropertiesAdvanced, SystemPropertiesPerformance, sysdm.cpl, wsl -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
 	(New-Object -ComObject Shell.Application).MinimizeAll()
