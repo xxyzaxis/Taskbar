@@ -17,7 +17,7 @@ Get-Process explorer | Stop-Process -Force; Start-Sleep 9
 $info = New-Object Diagnostics.ProcessStartInfo 'ffmpeg', "-y -f gdigrab -framerate 30 -draw_mouse 1 -video_size 1920x1080 -i desktop -c:v libx264 -preset ultrafast -crf 16 -pix_fmt yuv420p `"$Out\demo.mp4`""
 $info.RedirectStandardInput = $true; $info.UseShellExecute = $false
 $camera = [Diagnostics.Process]::Start($info)
-Start-Sleep 3
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
 "install $(Umbra '--install --startup' $Exe)"; Start-Sleep 5; Key 0x1B; Click 1000 400; Start-Sleep 4
 Key 0x5B; Start-Sleep 2
 $row = $top + $(if ($wide) { 175 } else { 185 })

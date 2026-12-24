@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, record]
+        script: [acceptance, record, soak]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
