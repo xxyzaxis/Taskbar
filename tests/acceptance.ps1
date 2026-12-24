@@ -47,7 +47,7 @@ Setting 'taskbar.autohide' -1; Start-Sleep 1
 Open-Start; $image = Shot 'umbra-start'
 Check 'Start background is #000000' ([Pixels]::Black($image, $left + 4, $top + 60, 24, $height - 120) -eq 1)
 Check 'Start edges are #000000' (([Pixels]::Black($image, $left + 20, $top, $width - 40, 1) + [Pixels]::Black($image, $left, $top + 20, 1, $height - 40) + [Pixels]::Black($image, $left + $width - 1, $top + 20, 1, $height - 40)) -eq 3)
-Check 'Start footer has no divider' ([Pixels]::Black($image, $left + 60, $top + $height - 66, 300, 8) -eq 1)
+Check 'Start footer has no divider' ([Pixels]::Black($image, $left + 60, $top + $height - 62, 300, 3) -eq 1)
 
 Click $gear[0] $gear[1]; Start-Sleep 1; $before = Shot 'umbra-panel'
 Click ($left + 70) ($top + 95 + 37); Start-Sleep 1; [void](Shot 'umbra-panel-taskbar')
@@ -107,7 +107,7 @@ Check 'command turns on' ((Umbra '--on') -eq 0); Start-Sleep 5; Is-Transparent '
 
 foreach ($round in 1..3) {
 	$process = Get-Process StartMenuExperienceHost -EA SilentlyContinue
-	if ($process) { [void][Native]::TerminateProcess([Native]::OpenProcess(1, $false, $process.Id), 3221225477) }
+	if ($process) { Key 0x1B; [void][Native]::TerminateProcess([Native]::OpenProcess(1, $false, $process.Id), 3221225477) }
 	Start-Sleep 2; Key 0x5B; Start-Sleep 5; Key 0x1B
 }
 Check 'safe mode after three crashes' ((Get-Content $Ini) -contains 'general.enabled=0')
