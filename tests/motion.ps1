@@ -11,7 +11,7 @@ if ($Stock) {
 	Get-Process explorer, StartMenuExperienceHost, SearchHost -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 8; Key 0x1B; Click 1000 500; Start-Sleep 3
 } else { "install $(App '--install --startup' $program)"; Start-Sleep 6; Key 0x1B; Click 1000 500; Start-Sleep 5 }
 function Record($name, $block) {
-	$info = New-Object Diagnostics.ProcessStartInfo 'ffmpeg', "-y -f gdigrab -framerate 30 -draw_mouse 0 -video_size 1920x1080 -i desktop -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p `"$Out\$name.mp4`""
+	$info = New-Object Diagnostics.ProcessStartInfo 'ffmpeg', "-y -f gdigrab -framerate 60 -draw_mouse 0 -video_size 1920x1080 -i desktop -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p `"$Out\$name.mp4`""
 	$info.RedirectStandardInput = $true; $info.UseShellExecute = $false
 	$camera = [Diagnostics.Process]::Start($info); Start-Sleep 2
 	& $block
@@ -23,5 +23,5 @@ Record 'tile' { foreach ($pass in 1..3) { foreach ($y in -36..40) { Move-To $til
 Key 0x1B; Start-Sleep 1
 Record 'tray' { foreach ($pass in 1..3) { foreach ($step in 0..60) { Move-To (1760 + 2 * $step) 1056; Start-Sleep -Milliseconds 16 } } }
 Move-To 1000 500
-Record 'search' { foreach ($pass in 1..4) { Key 0x5B; Start-Sleep 1; Key 0x4E; Start-Sleep 2; Key 0x1B; Key 0x1B; Start-Sleep 1 } }
+Record 'search' { foreach ($pass in 1..12) { Key 0x5B; Start-Sleep 1; Key 0x4E; Start-Sleep -Milliseconds $(if ($pass -eq 1) { 2500 } else { 900 }); Key 0x1B; Key 0x1B; Start-Sleep 1 } }
 exit 0
