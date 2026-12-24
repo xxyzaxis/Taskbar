@@ -39,6 +39,8 @@ The Windows 11 taskbar and Start menu are XAML interfaces inside `explorer.exe`,
 
 The element names are internal to Windows, and an update can rename them. The module ignores what it cannot find, so that part returns to its stock look instead of breaking.
 
+Start normally plays its own opening slide. For the opening style you choose under **Motion** to replace it, the module tells the Start process, and only that process, that system animations are off. **Windows default** leaves the original slide in place.
+
 While it is on, the app sets the Windows mode (the taskbar and Start menu theme, not the app theme) to match the Start background. You can change this under **Appearance**, **Light or dark mode**.
 
 Do not run it together with Windhawk taskbar or Start mods, TranslucentTB, StartAllBack, or ExplorerPatcher. They change the same elements.

@@ -473,10 +473,22 @@ namespace app
 			_Toggle(L"Animations", &Settings::Motion, true);
 			_Slider(L"Speed", &Settings::MotionSpeed, 50, 200, 10, L"%", isOn);
 			_Slider(L"Intensity", &Settings::MotionIntensity, 0, 200, 10, L"%", isOn);
-			_Section(L"Where");
-			_Toggle(L"Opening Start", &Settings::MotionStart, false, isOn);
+			_Section(L"Opening Start");
+			bool isOpening = isOn && values.MotionStart;
+			_Toggle(L"Animate opening", &Settings::MotionStart, true, isOn);
+			_Choice(L"Style", &Settings::OpenStyle, { { 0, L"Appear instantly" }, { 1, L"Fade in" }, { 2, L"Slide up" }, { 3, L"Slide down" }, { 4, L"Slide from right" }, { 5, L"Slide from left" }, { 6, L"Zoom in" }, { 7, L"Zoom out" }, { 8, L"Windows default" } }, isOpening, true);
+			bool isMoving = isOpening && values.OpenStyle > 1 && values.OpenStyle < 8;
+			_Toggle(L"Fade while moving", &Settings::OpenFade, false, isMoving);
+			_Slider(L"Duration", &Settings::OpenTime, 40, 800, 20, L" ms", isOpening && values.OpenStyle > 0 && values.OpenStyle < 8);
+			_Slider(L"Distance or zoom amount", &Settings::OpenDistance, 0, 200, 4, L"", isMoving);
+			_Choice(L"Movement", &Settings::OpenEasing, { { 0, L"Smooth" }, { 1, L"Snappy" }, { 2, L"Constant" }, { 3, L"Bounce" } }, isMoving);
+			_Action(L"Play it now", L"Shows the opening animation with these settings", [this] { _shell->PlayOpen(); });
+			if (_shell->IsTracked(Role::StartPlace))
+				_Choice(L"Menu position", &Settings::OpenPlace, { { 0, L"Above taskbar" }, { 1, L"Middle of screen" } });
+			_Section(L"Everything else");
 			_Toggle(L"Opening search", &Settings::MotionSearch, false, isOn);
-			_Toggle(L"Hover", &Settings::MotionHover, false, isOn);
+			_Toggle(L"Hover", &Settings::MotionHover, true, isOn);
+			_Slider(L"Hover size", &Settings::HoverSize, 0, 25, 1, L"%", isOn && values.MotionHover);
 			_Toggle(L"Press", &Settings::MotionPress, false, isOn);
 			_Toggle(L"Sections and folders", &Settings::MotionSections, false, isOn);
 			_Toggle(L"Menus", &Settings::MotionMenus, false, isOn);
@@ -499,6 +511,11 @@ namespace app
 				if (!update.Current.empty())
 					note = L"Version " + Widen(update.Current) + L". " + note;
 				_Action(L"Check for updates", note.c_str(), [this] { _Update([](Settings& next) { next.UpdateCheck++; }); });
+			}
+			if (_shell->OpenDelay > 0 && _shell->OpenDelay < 60000)
+			{
+				_Section(L"Speed");
+				_Action((L"Start opened in " + std::to_wstring(_shell->OpenDelay) + L" ms").c_str(), L"Time from your last key press or click until Windows showed the menu", [] {});
 			}
 			_Section(L"Recovery");
 			_Action(L"Turn off customization", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });

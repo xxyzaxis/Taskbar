@@ -52,6 +52,13 @@ namespace app
 		int MotionSpeed = 100;
 		int MotionIntensity = 100;
 		int MotionStart = 1;
+		int OpenStyle = 2;
+		int OpenTime = 160;
+		int OpenDistance = 16;
+		int OpenFade = 1;
+		int OpenEasing = 0;
+		int OpenPlace = 0;
+		int HoverSize = 6;
 		int MotionHover = 1;
 		int MotionPress = 1;
 		int MotionSections = 1;
@@ -125,6 +132,13 @@ namespace app
 			{ "motion.speed", &Settings::MotionSpeed, 50, 200 },
 			{ "motion.intensity", &Settings::MotionIntensity, 0, 200 },
 			{ "motion.start", &Settings::MotionStart, 0, 1 },
+			{ "open.style", &Settings::OpenStyle, 0, 8 },
+			{ "open.time", &Settings::OpenTime, 40, 800 },
+			{ "open.distance", &Settings::OpenDistance, 0, 200 },
+			{ "open.fade", &Settings::OpenFade, 0, 1 },
+			{ "open.easing", &Settings::OpenEasing, 0, 3 },
+			{ "open.place", &Settings::OpenPlace, 0, 1 },
+			{ "motion.hoversize", &Settings::HoverSize, 0, 25 },
 			{ "motion.hover", &Settings::MotionHover, 0, 1 },
 			{ "motion.press", &Settings::MotionPress, 0, 1 },
 			{ "motion.sections", &Settings::MotionSections, 0, 1 },

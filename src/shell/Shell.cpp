@@ -530,6 +530,11 @@ namespace app
 		if (name == L"SearchTextBox")
 			return Track(element, Role::FieldInput);
 
+		if (host == Host::Start && (name == L"MainMenu" || name == L"RootContent"))
+			return Track(element, Role::StartBody);
+		if (host == Host::Start && name == L"FrameRoot" && FindParent(element, L"StartMenu.StartBlendedFlexFrame") && !FindParent(element, L"StartMenu.StartInnerFrame"))
+			return Track(element, Role::StartPlace);
+
 		if (name == L"QueryFormulationRoot")
 			Track(element, Role::SearchBody);
 		else if (name == L"AcrylicBorder" || name == L"AppBorder" || name == L"AccentAppBorder")
@@ -623,6 +628,15 @@ namespace app
 			}));
 		}
 
+		if (item.Kind == Role::StartPlace)
+		{
+			element.SizeChanged(Guard([this](const wf::IInspectable& sender, auto&&)
+			{
+				if (Values.OpenPlace)
+					_PlaceStart(sender.as<wux::FrameworkElement>());
+			}));
+		}
+
 		if (item.Kind == Role::Menu)
 		{
 			element.Loaded(Guard([this](const wf::IInspectable& sender, auto&&)
@@ -664,7 +678,8 @@ namespace app
 				auto owner = sender.as<wux::FrameworkElement>();
 				void* key = winrt::get_abi(owner);
 				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || Values.MotionTaskbar);
-				float amount = isAllowed ? change * Values.MotionIntensity / 100 : 0;
+				float size = change == 1 ? Values.HoverSize / 100.f : change;
+				float amount = isAllowed ? size * Values.MotionIntensity / 100 : 0;
 				if (amount == 0 && !_scaled.contains(key))
 					return;
 
@@ -680,7 +695,7 @@ namespace app
 			}));
 		};
 
-		auto enter = react(&Settings::MotionHover, .06f, 220);
+		auto enter = react(&Settings::MotionHover, 1, 220);
 		auto leave = react(&Settings::MotionHover, 0, 260);
 
 		element.AddHandler(wux::UIElement::PointerEnteredEvent(), winrt::box_value(enter), true);
@@ -862,6 +877,14 @@ namespace app
 			}
 			else if (_sections.erase(item.Key))
 				motion::DetachImplicit(element);
+			break;
+
+		case Role::StartPlace:
+			_PlaceStart(element);
+			break;
+
+		case Role::StartBody:
+			SetNativeMotion(!Values.Enabled || (IsMotion(&Settings::MotionStart) && Values.OpenStyle == 8));
 			break;
 
 		case Role::SearchBody:
@@ -1117,6 +1140,14 @@ namespace app
 				if (CurrentHost() == Host::Search)
 					return;
 
+				LASTINPUTINFO input{ sizeof(input) };
+				if (GetLastInputInfo(&input))
+				{
+					OpenDelay = int(GetTickCount() - input.dwTime);
+					if (OpenDelay > 500 && OpenDelay < 60000)
+						Log(L"start opened " + std::to_wstring(OpenDelay) + L" ms after the last input");
+				}
+
 				PlayOpen();
 				PostMessageW(_window, WM_APP + 3, 0, 0);
 			}
@@ -1131,18 +1162,66 @@ namespace app
 		PostMessageW(_window, WM_APP + 4, 0, 0);
 	}
 
+	bool Shell::IsTracked(Role role) const
+	{
+		return std::any_of(_tracked.begin(), _tracked.end(), [role](const Tracked& item) { return item.Kind == role && item.Element.get(); });
+	}
+
 	void Shell::PlayOpen()
 	{
-		if (!IsMotion(&Settings::MotionStart))
+		wux::UIElement body{ nullptr };
+		for (const auto& item : _tracked)
+			if (item.Kind == Role::StartBody)
+				if (auto element = item.Element.get(); element && element.ActualWidth() > 0)
+					body = element;
+		if (!body)
 			return;
 
-		auto window = wux::Window::Current();
-		if (!window || !window.Content())
-			return;
+		if (!IsMotion(&Settings::MotionStart) || Values.OpenStyle == 0 || Values.OpenStyle == 8)
+			return motion::Rest(body);
 
 		float amount = Values.MotionIntensity / 100.f;
-		motion::Enter(window.Content(), { 0, 22 * amount, 0 }, 1 - .02f * amount, 340, 0, Values.MotionSpeed / 100.f);
+		float distance = Values.OpenDistance * amount;
+		wfn::float3 offset{ 0, 0, 0 };
+		float scale = 1;
+		if (Values.OpenStyle == 2)
+			offset.y = distance;
+		else if (Values.OpenStyle == 3)
+			offset.y = -distance;
+		else if (Values.OpenStyle == 4)
+			offset.x = distance;
+		else if (Values.OpenStyle == 5)
+			offset.x = -distance;
+		else if (Values.OpenStyle == 6)
+			scale = std::max(.5f, 1 - distance / 300);
+		else if (Values.OpenStyle == 7)
+			scale = 1 + distance / 300;
+
+		motion::Enter(body, offset, scale, Values.OpenTime, Values.OpenFade || Values.OpenStyle == 1 ? 0.f : 1.f, Values.MotionSpeed / 100.f, Values.OpenEasing);
 	}
+
+	void Shell::_PlaceStart(const wux::FrameworkElement& element)
+	{
+		auto parent = wuxm::VisualTreeHelper::GetParent(element).try_as<wux::FrameworkElement>();
+		if (!Values.Enabled || !Values.OpenPlace || !parent)
+			return Unset(element, wux::UIElement::RenderTransformProperty());
+
+		double space = parent.ActualHeight();
+		double height = element.ActualHeight();
+		if (space < 1 || height < 1)
+			return;
+
+		auto current = element.RenderTransform().try_as<wuxm::TranslateTransform>();
+		double top = element.ActualOffset().y;
+		double next = std::round((space - height) / 2 - top);
+		if (current && std::abs(current.Y() - next) < .5)
+			return;
+
+		wuxm::TranslateTransform moved;
+		moved.Y(next);
+		Set(element, wux::UIElement::RenderTransformProperty(), moved);
+	}
+
 
 	void Shell::_DumpAll()
 	{

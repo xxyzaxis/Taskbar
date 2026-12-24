@@ -1,5 +1,6 @@
 #include "Shell.h"
 #include <atomic>
+#include <psapi.h>
 
 using namespace app;
 
@@ -33,7 +34,18 @@ namespace
 		return ERROR_SUCCESS;
 	}
 
-	bool SwapImport(HMODULE module, const char* name, void* replacement, void** original)
+	std::atomic<bool> is_native_motion = true;
+	decltype(&SystemParametersInfoW) read_parameter = nullptr;
+
+	BOOL WINAPI ReadParameter(UINT action, UINT number, void* data, UINT flags)
+	{
+		BOOL isRead = read_parameter(action, number, data, flags);
+		if (isRead && action == SPI_GETCLIENTAREAANIMATION && data && !is_native_motion)
+			*static_cast<BOOL*>(data) = FALSE;
+		return isRead;
+	}
+
+	bool SwapImport(HMODULE module, const char* name, void* replacement, void** original, const wchar_t* library = L"advapi32.dll")
 	{
 		auto base = reinterpret_cast<BYTE*>(module);
 		auto headers = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
@@ -60,7 +72,7 @@ namespace
 			return false;
 		};
 
-		*original = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"advapi32.dll"), name));
+		*original = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(library), name));
 		if (!*original)
 			return false;
 
@@ -148,6 +160,26 @@ namespace
 		return 0;
 	}
 
+	void HookMotion()
+	{
+		read_parameter = reinterpret_cast<decltype(read_parameter)>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SystemParametersInfoW"));
+		if (!read_parameter)
+			return;
+
+		HMODULE own = nullptr;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&is_started), &own);
+
+		int count = 0;
+		void* ignored = nullptr;
+		for (auto name : { L"Windows.UI.Xaml.dll", L"Windows.UI.dll", L"StartMenu.dll", L"StartDocked.dll", L"StartMenuExperienceHost.exe", L"twinapi.appcore.dll", L"uxtheme.dll" })
+			if (HMODULE module = GetModuleHandleW(name); module && module != own && SwapImport(module, "SystemParametersInfoW", reinterpret_cast<void*>(&ReadParameter), &ignored, L"user32.dll"))
+			{
+				count++;
+				Log(std::wstring(L"motion hook ") + name);
+			}
+		Log(L"motion hooks " + std::to_wstring(count));
+	}
+
 	DWORD WINAPI WatchSettings(void*)
 	{
 		HANDLE change = FindFirstChangeNotificationW((RootFolder() + L"\\data").c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
@@ -194,6 +226,9 @@ namespace
 			HMODULE pinned = nullptr;
 			GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&is_started), &pinned);
 
+			if (CurrentHost() == Host::Start)
+				HookMotion();
+
 			auto watcher = winrt::make_self<Watcher>();
 			watcher->Diagnostics = Value.as<IXamlDiagnostics>();
 			watcher->Registry = Value.try_as<IDiagnosticsRegistry>();
@@ -226,6 +261,21 @@ namespace
 			return S_OK;
 		}
 	};
+}
+
+namespace app
+{
+	void SetNativeMotion(bool isNative)
+	{
+		if (is_native_motion.exchange(isNative) == isNative)
+			return;
+
+		EnumThreadWindows(GetCurrentThreadId(), [](HWND window, LPARAM) -> BOOL
+		{
+			PostMessageW(window, WM_SETTINGCHANGE, SPI_SETCLIENTAREAANIMATION, 0);
+			return TRUE;
+		}, 0);
+	}
 }
 
 extern "C" __declspec(dllexport) HRESULT STDAPICALLTYPE DllGetClassObject(REFCLSID, REFIID id, void** result)

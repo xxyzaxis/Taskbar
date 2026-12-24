@@ -27,6 +27,8 @@ namespace app
 		TaskbarItem,
 		TaskbarStrip,
 		SearchBody,
+		StartBody,
+		StartPlace,
 		ClockDate,
 		ClockTime,
 		Surface,
@@ -48,6 +50,7 @@ namespace app
 		winrt::weak_ref<wux::FrameworkElement> Element;
 	};
 
+	void SetNativeMotion(bool isNative);
 	std::wstring RootFolder();
 	std::wstring SettingsPath();
 	Host CurrentHost();
@@ -84,6 +87,7 @@ namespace app
 
 		Settings Values;
 		UpdateState Update;
+		int OpenDelay = 0;
 
 		void OnAdded(const wux::FrameworkElement& element, std::wstring_view type, std::wstring_view name);
 		void Track(const wux::FrameworkElement& element, Role role);
@@ -95,6 +99,7 @@ namespace app
 		void Unset(const wux::DependencyObject& target, const wux::DependencyProperty& property);
 		void Dump(const wux::DependencyObject& root, const std::wstring& label);
 		void PlayOpen();
+		bool IsTracked(Role role) const;
 		void Defer(std::function<void()> action);
 		void Forget(IUnknown* registry, InstanceHandle handle);
 		wux::UIElement FindIcon(const wux::FrameworkElement& element, Role role) const;
@@ -111,6 +116,7 @@ namespace app
 		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
 		void _PlaceSearchIcon(const wux::FrameworkElement& label);
+		void _PlaceStart(const wux::FrameworkElement& element);
 		void _WatchWindow();
 		void _Prune();
 		void _DumpAll();
@@ -142,7 +148,8 @@ namespace app
 		};
 
 		void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed);
-		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed);
+		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed, int easing = 0);
+		void Rest(const wux::UIElement& element);
 		void AttachImplicit(const wux::UIElement& element, int milliseconds, float speed);
 		void DetachImplicit(const wux::UIElement& element);
 	}

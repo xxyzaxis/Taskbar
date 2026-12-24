@@ -7,8 +7,14 @@ namespace app::motion
 		return std::chrono::milliseconds(int(milliseconds / speed));
 	}
 
-	static wuc::CompositionEasingFunction Ease(const wuc::Compositor& compositor)
+	static wuc::CompositionEasingFunction Ease(const wuc::Compositor& compositor, int easing = 0)
 	{
+		if (easing == 1)
+			return compositor.CreateCubicBezierEasingFunction({ .2f, 0 }, { 0, 1 });
+		if (easing == 2)
+			return compositor.CreateLinearEasingFunction();
+		if (easing == 3)
+			return compositor.CreateCubicBezierEasingFunction({ .34f, 1.56f }, { .64f, 1 });
 		return compositor.CreateCubicBezierEasingFunction({ .16f, 1.f }, { .3f, 1.f });
 	}
 
@@ -30,12 +36,12 @@ namespace app::motion
 		visual.StartAnimation(L"Scale", animation);
 	}
 
-	void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed)
+	void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed, int easing)
 	{
 		wuxh::ElementCompositionPreview::SetIsTranslationEnabled(element, true);
 		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
 		auto compositor = visual.Compositor();
-		auto ease = Ease(compositor);
+		auto ease = Ease(compositor, easing);
 		Center(element, visual);
 
 		auto opacity = compositor.CreateScalarKeyFrameAnimation();
@@ -58,6 +64,17 @@ namespace app::motion
 		zoom.InsertKeyFrame(1, { 1, 1, 1 }, ease);
 		zoom.Duration(Span(milliseconds, speed));
 		visual.StartAnimation(L"Scale", zoom);
+	}
+
+	void Rest(const wux::UIElement& element)
+	{
+		wuxh::ElementCompositionPreview::SetIsTranslationEnabled(element, true);
+		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
+		for (auto name : { L"Opacity", L"Translation", L"Scale" })
+			visual.StopAnimation(name);
+		visual.Opacity(1);
+		visual.Scale({ 1, 1, 1 });
+		visual.Properties().InsertVector3(L"Translation", { 0, 0, 0 });
 	}
 
 	void AttachImplicit(const wux::UIElement& element, int milliseconds, float speed)
