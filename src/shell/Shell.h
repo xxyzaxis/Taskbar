@@ -26,7 +26,6 @@ namespace app
 		TaskbarIndicator,
 		TaskbarItem,
 		SearchBody,
-		WebContent,
 		ClockDate,
 		ClockTime,
 		Surface,
@@ -115,7 +114,6 @@ namespace app
 		bool _is_applying = false;
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;
-		bool _is_web_revealed = false;
 		int _last_dump = 0;
 		size_t _prune_mark = 256;
 		Settings _baseline;
@@ -139,7 +137,6 @@ namespace app
 		void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed);
 		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed);
 		void AttachImplicit(const wux::UIElement& element, int milliseconds, float speed);
-		void Reveal(const wux::UIElement& element, int milliseconds);
 		void DetachImplicit(const wux::UIElement& element);
 	}
 }

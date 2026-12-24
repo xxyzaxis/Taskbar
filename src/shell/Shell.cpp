@@ -216,22 +216,6 @@ namespace app
 					if (item.Kind == Role::PowerButton)
 						shell->Apply(item);
 			}
-			else if (message == WM_APP + 4)
-			{
-				if (!shell->Values.Enabled || !IsDarkColor(shell->Values.StartColor))
-					return 0;
-				for (const auto& item : shell->_tracked)
-					if (auto element = item.Kind == Role::WebContent ? item.Element.get() : nullptr)
-					{
-						motion::Reveal(element, 950);
-						shell->_is_web_revealed = true;
-					}
-			}
-			else if (message == WM_TIMER && first == 3)
-			{
-				KillTimer(window, 3);
-				shell->PlayOpen();
-			}
 			else if (message == WM_TIMER && first == 2)
 			{
 				KillTimer(window, 2);
@@ -522,9 +506,7 @@ namespace app
 		if (name == L"SearchTextBox")
 			return Track(element, Role::FieldInput);
 
-		if (type == L"WebView2Standalone.Controls.WebView2")
-			Track(element, Role::WebContent);
-		else if (name == L"QueryFormulationRoot")
+		if (name == L"QueryFormulationRoot")
 			Track(element, Role::SearchBody);
 		else if (name == L"AcrylicBorder" || name == L"AppBorder" || name == L"AccentAppBorder")
 			Track(element, Role::Surface);
@@ -837,6 +819,16 @@ namespace app
 				motion::DetachImplicit(element);
 			break;
 
+		case Role::SearchBody:
+			if (IsMotion(&Settings::MotionSearch))
+			{
+				motion::AttachImplicit(element, 160, Values.MotionSpeed / 100.f);
+				_sections.insert(item.Key);
+			}
+			else if (_sections.erase(item.Key))
+				motion::DetachImplicit(element);
+			break;
+
 		case Role::PowerButton:
 			if (!_panel)
 				_panel = new Panel(this);
@@ -946,12 +938,10 @@ namespace app
 		{
 			if (change.Visible())
 			{
-				if (CurrentHost() == Host::Search && !_is_web_revealed)
-					PostMessageW(_window, WM_APP + 4, 0, 0);
 				if (CurrentHost() == Host::Search)
-					SetTimer(_window, 3, 30, nullptr);
-				else
-					PlayOpen();
+					return;
+
+				PlayOpen();
 				PostMessageW(_window, WM_APP + 3, 0, 0);
 			}
 			else if (_panel)
@@ -961,14 +951,6 @@ namespace app
 
 	void Shell::PlayOpen()
 	{
-		if (CurrentHost() == Host::Search)
-		{
-			for (const auto& item : _tracked)
-				if (auto body = item.Kind == Role::SearchBody && IsMotion(&Settings::MotionSearch) ? item.Element.get() : nullptr)
-					motion::Enter(body, { 0, 8.f * Values.MotionIntensity / 100, 0 }, 1, 200, .6f, Values.MotionSpeed / 100.f);
-			return;
-		}
-
 		if (!IsMotion(&Settings::MotionStart))
 			return;
 

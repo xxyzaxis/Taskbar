@@ -75,18 +75,6 @@ namespace app::motion
 		wuxh::ElementCompositionPreview::SetImplicitShowAnimation(element, show);
 	}
 
-	void Reveal(const wux::UIElement& element, int milliseconds)
-	{
-		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
-		auto compositor = visual.Compositor();
-		auto opacity = compositor.CreateScalarKeyFrameAnimation();
-		opacity.InsertKeyFrame(0, 0);
-		opacity.InsertKeyFrame(.85f, 0);
-		opacity.InsertKeyFrame(1, 1);
-		opacity.Duration(std::chrono::milliseconds(milliseconds));
-		visual.StartAnimation(L"Opacity", opacity);
-	}
-
 	void DetachImplicit(const wux::UIElement& element)
 	{
 		wuxh::ElementCompositionPreview::SetImplicitShowAnimation(element, nullptr);
