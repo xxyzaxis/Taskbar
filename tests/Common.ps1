@@ -82,3 +82,26 @@ function Umbra([string]$arguments, $exe = "$Base\Umbra.exe") {
 	$process.ExitCode
 }
 $Exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { "$PWD\dist\Umbra-arm64.exe" } else { "$PWD\dist\Umbra-x64.exe" }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Find-Element($id, $property = 'AutomationIdProperty', $wait = 4) {
+	$until = (Get-Date).AddSeconds($wait)
+	$condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::$property), $id
+	do {
+		foreach ($process in Get-Process StartMenuExperienceHost, explorer, SearchHost -EA SilentlyContinue) {
+			$owner = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $process.Id
+			foreach ($window in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $owner)) {
+				$found = $window.FindFirst('Descendants', $condition)
+				if ($found) { return $found }
+			}
+		}
+		Start-Sleep -Milliseconds 200
+	} while ((Get-Date) -lt $until)
+}
+function Click-Element($id, $property = 'AutomationIdProperty') {
+	$element = Find-Element $id $property
+	if (-not $element) { Write-Host "missing $id"; return $false }
+	$area = $element.Current.BoundingRectangle
+	Click ([int]($area.X + $area.Width / 2)) ([int]($area.Y + $area.Height / 2))
+	Start-Sleep -Milliseconds 900
+	$true
+}
