@@ -158,10 +158,18 @@ namespace
 		}
 
 		FILETIME previous{};
+		FILETIME announced{};
 		while (WaitForSingleObject(change, INFINITE) == WAIT_OBJECT_0)
 		{
 			Sleep(15);
 			FindNextChangeNotification(change);
+
+			WIN32_FILE_ATTRIBUTE_DATA update{};
+			if (CurrentHost() == Host::Start && GetFileAttributesExW((RootFolder() + L"\\data\\update.ini").c_str(), GetFileExInfoStandard, &update) && CompareFileTime(&update.ftLastWriteTime, &announced) != 0)
+			{
+				announced = update.ftLastWriteTime;
+				Shell::Broadcast();
+			}
 
 			WIN32_FILE_ATTRIBUTE_DATA data{};
 			if (!GetFileAttributesExW(SettingsPath().c_str(), GetFileExInfoStandard, &data) || CompareFileTime(&data.ftLastWriteTime, &previous) == 0)

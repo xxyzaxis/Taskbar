@@ -25,6 +25,7 @@ namespace app
 		FieldInput,
 		TaskbarIndicator,
 		TaskbarItem,
+		TaskbarStrip,
 		SearchBody,
 		ClockDate,
 		ClockTime,
@@ -82,6 +83,7 @@ namespace app
 		static void Broadcast();
 
 		Settings Values;
+		UpdateState Update;
 
 		void OnAdded(const wux::FrameworkElement& element, std::wstring_view type, std::wstring_view name);
 		void Track(const wux::FrameworkElement& element, Role role);
@@ -93,6 +95,7 @@ namespace app
 		void Unset(const wux::DependencyObject& target, const wux::DependencyProperty& property);
 		void Dump(const wux::DependencyObject& root, const std::wstring& label);
 		void PlayOpen();
+		void Defer(std::function<void()> action);
 		void Forget(IUnknown* registry, InstanceHandle handle);
 		wux::UIElement FindIcon(const wux::FrameworkElement& element, Role role) const;
 		bool IsMotion(int Settings::* toggle) const;
@@ -103,6 +106,9 @@ namespace app
 		Shell();
 		static LRESULT CALLBACK _Procedure(HWND window, UINT message, WPARAM first, LPARAM second);
 		void _Prepare(Tracked& item, const wux::FrameworkElement& element);
+		void _CenterClocks();
+		void _Recheck();
+		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
 		void _PlaceSearchIcon(const wux::FrameworkElement& label);
 		void _WatchWindow();
@@ -111,6 +117,7 @@ namespace app
 		void _Save();
 
 		HWND _window = nullptr;
+		std::vector<std::function<void()>> _deferred;
 		bool _is_applying = false;
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;

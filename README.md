@@ -8,7 +8,15 @@ A transparent taskbar, a pure black Start menu, and a redesigned clock for Windo
 2. Run it and choose **Install**. It needs no administrator rights and no runtime.
 3. Open Start and select the sliders icon next to the power button.
 
+The setup file always installs the newest version, so you only need to download it once.
+
 The file is not code signed, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
+
+## Updates
+
+The app reads a small version file from this repository 30 seconds after it starts and once a day. When a newer version exists, a download icon appears next to the sliders icon in Start. Nothing downloads until you choose **Update**. You can turn the check off under **General**.
+
+Each download must match the size and SHA-256 hash in the version file, otherwise it is rejected. Both files come from the `updates` branch over HTTPS, so anyone who can push to this repository can publish an update. Protect the GitHub account with two-factor authentication.
 
 ## Turn it off
 
@@ -46,7 +54,7 @@ Do not run it together with Windhawk taskbar or Start mods, TranslucentTB, Start
 
 `clock.dateformat` accepts any [Windows date picture](https://learn.microsoft.com/windows/win32/intl/day--month--year--and-era-format-pictures), for example `dddd, d MMMM yyyy`. Month names follow your Windows region.
 
-The app makes no network connections.
+The app connects only to `raw.githubusercontent.com`, to check for and download updates. It sends no personal data.
 
 ## Build
 
@@ -56,4 +64,4 @@ The build runs on Linux with [Zig](https://ziglang.org) 0.17 and the [C++/WinRT]
 ZIG=zig CPPWINRT=/path/to/cppwinrt/include ./build.sh
 ```
 
-`.github/workflows/build.yml` shows the full setup. It builds both files and tests them on Windows 11 and Windows Server 2025 desktops.
+`.github/workflows/build.yml` runs on every code change to `main`. It builds both files, tests them on Windows 11 and Windows Server 2025 desktops, publishes them to the `updates` branch if every test passes, and then updates an old version from GitHub to prove it works.

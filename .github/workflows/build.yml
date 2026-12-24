@@ -2,20 +2,31 @@ name: build
 on:
   push:
     branches: [main]
+    paths: ["src/**", "tests/**", "build.sh", "publish.sh", "VERSION", ".github/workflows/build.yml"]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: build
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - id: version
+        run: echo "version=$(cut -d. -f1,2 VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
       - run: |
           pip install ziglang==0.17.1
           curl -fsSL -o cppwinrt.tar.zst https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-cppwinrt-3.0.260818.1-3-any.pkg.tar.zst
           mkdir winrt && tar --zstd -xf cppwinrt.tar.zst -C winrt
           printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > zig && chmod +x zig
-          ZIG="$PWD/zig" CPPWINRT="$PWD/winrt/clang64/include" ./build.sh
+          export ZIG="$PWD/zig" CPPWINRT="$PWD/winrt/clang64/include"
+          VERSION="${{ steps.version.outputs.version }}" ./build.sh
+          TEST_VERSION=0.0.1 TEST_PORT=8123 OUT=dist/test ./build.sh
+          TEST_VERSION=0.0.1 OUT=dist/live ./build.sh
+          ./publish.sh dist dist/site "${{ steps.version.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with: { name: Setup, path: dist }
   test:
@@ -24,9 +35,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, record, soak, motion]
+        script: [acceptance, update, center, soak, motion]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -36,3 +47,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.os }}-${{ matrix.script }}", path: out }
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Setup, path: dist }
+      - run: |
+          cd dist/site
+          git init -q -b updates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Update ${{ needs.build.outputs.version }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" updates
+  verify:
+    needs: [build, publish]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Setup, path: dist }
+      - shell: pwsh
+        run: ./tests/live.ps1 -Version ${{ needs.build.outputs.version }}

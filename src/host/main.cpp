@@ -18,6 +18,7 @@
 #include <map>
 #include "../common/Settings.h"
 #include "Version.h"
+#include "Update.h"
 
 using namespace app;
 
@@ -502,6 +503,11 @@ namespace
 			RegDeleteKeyValueW(HKEY_CURRENT_USER, path, L"TaskbarStart");
 	}
 
+	void PublishUpdate(const std::string& status, const std::string& version)
+	{
+		WriteAll(BaseFolder() + L"\\data\\update.ini", "status=" + status + "\nversion=" + version + "\ncurrent=" + Narrow(APP_VERSION) + "\n");
+	}
+
 	struct Background
 	{
 		struct Target
@@ -519,6 +525,46 @@ namespace
 		std::vector<ULONGLONG> Crashes;
 		int Searches = 0;
 		bool IsRenewalPending = false;
+		HANDLE Worker = nullptr;
+		bool IsInstalling = false;
+		std::string Available;
+
+		void RunWorker(bool isInstalling)
+		{
+			if (Worker)
+				return;
+
+			IsInstalling = isInstalling;
+			PublishUpdate(isInstalling ? "downloading" : "checking", Available);
+			Worker = Launch(OwnPath(), isInstalling ? L"--update" : L"--check");
+			if (!Worker)
+				PublishUpdate("failed", Available);
+		}
+
+		void OnWorker()
+		{
+			DWORD code = 1;
+			GetExitCodeProcess(Worker, &code);
+			CloseHandle(Worker);
+			Worker = nullptr;
+
+			if (IsInstalling)
+				return PublishUpdate(code ? "failed" : "downloading", Available);
+
+			std::string text;
+			Available.clear();
+			if (code == 0 && ReadAll(BaseFolder() + L"\\manifest.ini", text, 4096))
+				Available = FindValue(text, "version");
+			bool isNewer = !Available.empty() && CompareVersions(Available, Narrow(APP_VERSION)) > 0;
+			PublishUpdate(isNewer ? "available" : code ? "failed" : "latest", isNewer ? Available : "");
+		}
+
+		void CheckOnTime()
+		{
+			if (Values.UpdateAuto)
+				RunWorker(false);
+			SetTimer(Window, 3, 86400000, nullptr);
+		}
 
 		void Scan()
 		{
@@ -635,6 +681,11 @@ namespace
 			if (next == Values)
 				return;
 
+			if (next.UpdateInstall != Values.UpdateInstall && !Available.empty())
+				RunWorker(true);
+			else if (next.UpdateCheck != Values.UpdateCheck)
+				RunWorker(false);
+
 			bool isEnabling = next.Enabled && !Values.Enabled;
 			bool isDisabling = !next.Enabled && Values.Enabled;
 			Values = next;
@@ -659,6 +710,8 @@ namespace
 			background.Schedule();
 		else if (message == WM_TIMER && first == 2)
 			background.Renew();
+		else if (message == WM_TIMER && first == 3)
+			background.CheckOnTime();
 		else if (message == WM_TIMER)
 		{
 			if (--background.Searches <= 0)
@@ -741,11 +794,14 @@ namespace
 		ApplyStartup(background.Values);
 		background.Schedule();
 		Log(L"background started " APP_VERSION);
+		DeleteFileW((BaseFolder() + L"\\update\\Setup.exe").c_str());
+		PublishUpdate("none", "");
+		SetTimer(background.Window, 3, 30000, nullptr);
 
 		while (true)
 		{
-			HANDLE handles[4]{ change };
-			int indexes[4]{ -1 };
+			HANDLE handles[5]{ change };
+			int indexes[5]{ -1 };
 			DWORD count = 1;
 			for (int index = 0; index < 3; index++)
 				if (background.Items[index].Process)
@@ -753,6 +809,12 @@ namespace
 					handles[count] = background.Items[index].Process;
 					indexes[count++] = index;
 				}
+
+			if (background.Worker)
+			{
+				handles[count] = background.Worker;
+				indexes[count++] = 3;
+			}
 
 			DWORD signal = MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 			if (signal == WAIT_OBJECT_0)
@@ -762,6 +824,8 @@ namespace
 					return 0;
 				background.OnSettings();
 			}
+			else if (signal > WAIT_OBJECT_0 && signal < WAIT_OBJECT_0 + count && indexes[signal - WAIT_OBJECT_0] == 3)
+				background.OnWorker();
 			else if (signal > WAIT_OBJECT_0 && signal < WAIT_OBJECT_0 + count)
 				background.OnExit(indexes[signal - WAIT_OBJECT_0]);
 
@@ -898,6 +962,62 @@ namespace
 			SaveSettings(SettingsPath(), settings);
 	}
 
+	bool Download(const Manifest& manifest, std::wstring& path)
+	{
+		std::wstring folder = BaseFolder() + L"\\update";
+		SHCreateDirectoryExW(nullptr, folder.c_str(), nullptr);
+		path = folder + L"\\Setup.exe";
+
+		std::string image;
+		if (!Fetch(manifest.Path, image, 32u << 20) || image.size() != manifest.Size || Hash(image) != manifest.Hash || image.compare(0, 2, "MZ") != 0)
+		{
+			Log(L"update download rejected " + std::to_wstring(image.size()));
+			return false;
+		}
+		return WriteAll(path, image);
+	}
+
+	int CheckUpdate()
+	{
+		std::string text;
+		Manifest manifest;
+		if (!FetchManifest(text, manifest))
+			return 1;
+		return WriteAll(BaseFolder() + L"\\manifest.ini", text) ? 0 : 1;
+	}
+
+	int RunUpdate(const std::wstring& arguments, bool isWaiting)
+	{
+		std::string text;
+		std::wstring path;
+		Manifest manifest;
+		if (!FetchManifest(text, manifest) || CompareVersions(manifest.Version, Narrow(APP_VERSION)) <= 0 || !Download(manifest, path))
+			return 1;
+
+		HANDLE process = Launch(path, arguments);
+		if (!process)
+			return 1;
+
+		DWORD code = 0;
+		if (isWaiting)
+		{
+			WaitForSingleObject(process, 180000);
+			GetExitCodeProcess(process, &code);
+		}
+		CloseHandle(process);
+		return int(code);
+	}
+
+	std::string InstalledVersion()
+	{
+		wchar_t version[64]{};
+		DWORD size = sizeof(version);
+		if (GetFileAttributesW(InstalledPath().c_str()) == INVALID_FILE_ATTRIBUTES)
+			return {};
+		RegGetValueW(HKEY_CURRENT_USER, uninstall_key, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, version, &size);
+		return version[0] ? Narrow(version) : "0";
+	}
+
 	int Install(bool isStartup, bool isStartupChosen)
 	{
 		ImportPrevious();
@@ -929,9 +1049,11 @@ namespace
 		}
 
 		auto settings = LoadSettings(SettingsPath());
-		settings.Enabled = 1;
 		if (isStartupChosen)
+		{
+			settings.Enabled = 1;
 			settings.Startup = isStartup;
+		}
 		SaveSettings(SettingsPath(), settings);
 		ApplyStartup(settings);
 
@@ -1049,8 +1171,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 			CloseHandle(process);
 		return 0;
 	}
+	if (has(L"--check"))
+		return CheckUpdate();
+	if (has(L"--update"))
+		return RunUpdate(L"--install --keep", false);
 	if (has(L"--install"))
-		return Install(has(L"--startup"), true);
+		return Install(has(L"--startup"), !has(L"--keep"));
 	if (has(L"--uninstall"))
 	{
 		if (!has(L"--silent") && Ask(L"Remove taskbar and Start customization?", L"Your original taskbar and Start menu come back. The taskbar restarts briefly.", { { 10, L"Remove" } }, nullptr, nullptr) != 10)
@@ -1058,13 +1184,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		return Uninstall();
 	}
 
-	bool isInstalled = _wcsicmp(OwnPath().c_str(), InstalledPath().c_str()) == 0;
-	if (!isInstalled)
+	std::string installed = InstalledVersion();
+	if (installed.empty())
 	{
 		BOOL isStartup = TRUE;
-		int choice = Ask(L"Customize the taskbar and Start menu", L"Transparent taskbar, black Start menu, and settings inside Start.\n\nTo turn it off at any time, press Ctrl+Alt+Shift+U.", { { 10, L"Install" } }, L"Start with Windows", &isStartup);
+		int choice = Ask(L"Customize the taskbar and Start menu", L"Transparent taskbar, black Start menu, and settings inside Start.\n\nInstall gets the latest version from GitHub. To turn it off at any time, press Ctrl+Alt+Shift+U.", { { 10, L"Install" } }, L"Start with Windows", &isStartup);
 		if (choice != 10)
 			return 1;
+
+		if (RunUpdate(isStartup ? L"--install --startup" : L"--install", true) == 0)
+			return 0;
 
 		int status = Install(isStartup, true);
 		if (status)
@@ -1075,11 +1204,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	if (HANDLE process = Launch(InstalledPath(), L"--background", true))
 		CloseHandle(process);
 
+	std::string text;
+	Manifest manifest;
+	std::string own = Narrow(APP_VERSION);
+	bool isOnline = FetchManifest(text, manifest);
+	bool isOnlineNewer = isOnline && CompareVersions(manifest.Version, installed) > 0;
+	bool isOwnNewer = CompareVersions(own, installed) > 0 && (!isOnline || CompareVersions(own, manifest.Version) >= 0);
 	bool isEnabled = LoadSettings(SettingsPath()).Enabled;
-	int choice = Ask(isEnabled ? L"Customization is on" : L"Customization is off", L"Ctrl+Alt+Shift+U switches it on or off.", { { 10, isEnabled ? L"Turn off and restore Windows defaults" : L"Turn on" }, { 11, L"Uninstall" } }, nullptr, nullptr);
+
+	std::wstring note = L"Version " + Widen(installed) + (isOnlineNewer || isOwnNewer ? L". An update is available. Updating restarts the taskbar and closes open folders." : isOnline ? L". You have the latest version." : L". GitHub could not be reached to look for updates.") + L"\n\nCtrl+Alt+Shift+U switches it on or off.";
+	std::wstring update = L"Update to " + Widen(isOwnNewer ? own : manifest.Version);
+	std::vector<std::pair<int, const wchar_t*>> choices;
+	if (isOnlineNewer || isOwnNewer)
+		choices.push_back({ 12, update.c_str() });
+	choices.push_back({ 10, isEnabled ? L"Turn off and restore Windows defaults" : L"Turn on" });
+	choices.push_back({ 11, L"Uninstall" });
+
+	int choice = Ask(isEnabled ? L"Customization is on" : L"Customization is off", note.c_str(), choices, nullptr, nullptr);
 	if (choice == 10)
 		SetEnabled(!isEnabled);
 	if (choice == 11)
 		return Uninstall();
+	if (choice == 12)
+	{
+		int status = isOwnNewer ? Install(false, false) : RunUpdate(L"--install --keep", _wcsicmp(OwnPath().c_str(), InstalledPath().c_str()) != 0);
+		if (status)
+			Ask(L"The update did not finish", L"Your current version still works. Check your internet connection and try again.", { { 10, L"Close" } }, nullptr, nullptr);
+		return status;
+	}
 	return 0;
 }

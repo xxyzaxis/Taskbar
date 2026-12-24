@@ -164,6 +164,7 @@ namespace app
 	{
 		Values = LoadSettings(SettingsPath());
 		_baseline = Values;
+		Update = LoadUpdateState(RootFolder() + L"\\data\\update.ini");
 		_last_dump = Values.Dump;
 
 		WNDCLASSW definition{};
@@ -209,12 +210,24 @@ namespace app
 				std::erase(windows, window);
 				SetWindowLongPtrW(window, GWLP_USERDATA, 0);
 			}
+			else if (message == WM_APP + 4)
+			{
+				std::vector<std::function<void()>> actions;
+				actions.swap(shell->_deferred);
+				for (const auto& action : actions)
+					action();
+			}
 			else if (message == WM_APP + 3)
 			{
 				auto items = shell->_tracked;
 				for (auto& item : items)
 					if (item.Kind == Role::PowerButton)
 						shell->Apply(item);
+			}
+			else if (message == WM_TIMER && (first == 5 || first == 6))
+			{
+				KillTimer(window, first);
+				shell->_CenterClocks();
 			}
 			else if (message == WM_TIMER && first == 2)
 			{
@@ -238,6 +251,15 @@ namespace app
 
 	void Shell::Reload()
 	{
+		auto update = LoadUpdateState(RootFolder() + L"\\data\\update.ini");
+		if (CurrentHost() == Host::Start && update != Update)
+		{
+			Update = update;
+			PostMessageW(_window, WM_APP + 3, 0, 0);
+			if (_panel)
+				_panel->Sync();
+		}
+
 		if (_is_save_pending)
 			return;
 
@@ -488,6 +510,8 @@ namespace app
 				Track(element, Role::TaskbarSearch);
 			else if (name == L"SearchBoxTextBlock")
 				Track(element, Role::FieldText);
+			else if (name == L"TaskbarFrameRepeater")
+				Track(element, Role::TaskbarStrip);
 			else if (name == L"RunningIndicator")
 				Track(element, Role::TaskbarIndicator);
 			else if (name == L"DateInnerTextBlock")
@@ -575,6 +599,27 @@ namespace app
 				for (auto& tracked : items)
 					if (tracked.Kind == Role::ClockDate)
 						Apply(tracked);
+			}));
+		}
+
+		if (item.Kind == Role::ClockDate || item.Kind == Role::ClockTime || item.Kind == Role::TaskbarItem)
+		{
+			element.SizeChanged(Guard([this](auto&&, auto&&)
+			{
+				if (Values.Enabled && Values.ClockPosition)
+					_Recheck();
+			}));
+		}
+
+		if (item.Kind == Role::TaskbarStrip)
+		{
+			element.LayoutUpdated(Guard([this](auto&&, auto&&)
+			{
+				if (!Values.Enabled || !Values.ClockPosition)
+					return;
+
+				_CenterClocks();
+				_Recheck();
 			}));
 		}
 
@@ -865,9 +910,140 @@ namespace app
 		if (frame)
 			choose(frame, wuxc::Grid::PaddingProperty(), winrt::box_value(wux::Thickness{}));
 
-		if (button)
+		if (button && !Values.ClockPosition)
 			choose(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ double(Values.ClockOffsetX - 4), 0, 0, 0 }));
+
+		_CenterClock(time);
 	}
+
+	void Shell::_Recheck()
+	{
+		SetTimer(_window, 5, 150, nullptr);
+		SetTimer(_window, 6, 900, nullptr);
+	}
+
+	void Shell::_CenterClocks()
+	{
+		auto items = _tracked;
+		for (const auto& item : items)
+			if (auto time = item.Kind == Role::ClockTime ? item.Element.get() : nullptr)
+				_CenterClock(time);
+	}
+
+	void Shell::_CenterClock(const wux::FrameworkElement& time)
+	{
+		auto button = FindParent(time, L"SystemTray.OmniButton").try_as<wux::FrameworkElement>();
+		auto root = FindTop(time).try_as<wux::UIElement>();
+		if (!button || !root)
+			return;
+
+		wux::FrameworkElement strip{ nullptr };
+		for (const auto& tracked : _tracked)
+			if (auto element = tracked.Kind == Role::TaskbarStrip ? tracked.Element.get() : nullptr; element && FindTop(element) == root)
+				strip = element;
+		if (!strip)
+			return;
+
+		wux::DependencyObject cell = time;
+		for (auto parent = wuxm::VisualTreeHelper::GetParent(cell); parent && !parent.try_as<wuxc::ItemsPresenter>(); parent = wuxm::VisualTreeHelper::GetParent(parent))
+		{
+			auto row = parent.try_as<wuxc::StackPanel>();
+			auto owner = row ? wuxm::VisualTreeHelper::GetParent(row) : nullptr;
+			if (owner && owner.try_as<wuxc::ItemsPresenter>())
+			{
+				for (const auto& child : row.Children())
+				{
+					if (child == cell)
+						continue;
+					if (Values.Enabled && Values.ClockPosition && !Values.ClockBell)
+						Set(child, wux::UIElement::VisibilityProperty(), winrt::box_value(wux::Visibility::Collapsed));
+					else
+						Unset(child, wux::UIElement::VisibilityProperty());
+				}
+				break;
+			}
+			cell = parent;
+		}
+
+		if (!Values.Enabled || !Values.ClockPosition)
+		{
+			Unset(strip, wux::FrameworkElement::MarginProperty());
+			Unset(button, wux::UIElement::RenderTransformProperty());
+			return;
+		}
+
+		double width = button.ActualWidth();
+		if (width < 1 || strip.ActualWidth() < 1)
+			return;
+
+		auto spot = cell.try_as<wux::FrameworkElement>();
+		double inset = spot ? std::max(0.0, spot.TransformToVisual(button).TransformPoint({ 0, 0 }).X - 4.0) : 0;
+		if (inset > width / 4)
+			inset = 0;
+		double content = width - (Values.ClockBell ? inset : inset * 2);
+		double gap = 4 + Values.ClockOffsetX;
+		if (std::abs(button.Margin().Right + width) > .5)
+		{
+			Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
+			_Recheck();
+		}
+		if (std::abs(strip.Margin().Right - content - gap) > .5)
+		{
+			Set(strip, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, content + gap, 0 }));
+			_Recheck();
+		}
+
+		double edge = 0;
+		for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
+		{
+			auto item = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
+			if (!item || item.Visibility() == wux::Visibility::Collapsed || item.ActualWidth() < 1 || winrt::get_class_name(item) == L"Taskbar.AugmentedEntryPointButton")
+				continue;
+
+			auto place = item.ActualOffset();
+			if (place.x > -1000)
+				edge = std::max(edge, double(place.x) + item.ActualWidth());
+		}
+		if (edge < 1)
+			return;
+
+		auto current = button.RenderTransform().try_as<wuxm::TranslateTransform>();
+		double shown = current ? current.X() : 0;
+		double shift = current ? winrt::unbox_value<double>(current.GetAnimationBaseValue(wuxm::TranslateTransform::XProperty())) : 0;
+		double origin = button.TransformToVisual(root).TransformPoint({ 0, 0 }).X - shown;
+		double target = strip.TransformToVisual(root).TransformPoint({ 0, 0 }).X + edge + gap - inset;
+		double next = std::round(target - origin);
+		if (current && std::abs(next - shift) < .5)
+			return;
+
+		_Recheck();
+		if (!current)
+		{
+			current = wuxm::TranslateTransform();
+			current.X(next);
+			Set(button, wux::UIElement::RenderTransformProperty(), current);
+			return;
+		}
+
+		current.X(next);
+		if (!IsMotion(&Settings::MotionTaskbar) || std::abs(next - shown) > 300)
+			return;
+
+		wuxm::Animation::CubicEase ease;
+		ease.EasingMode(wuxm::Animation::EasingMode::EaseOut);
+		wuxm::Animation::DoubleAnimation slide;
+		slide.From(shown);
+		slide.To(next);
+		slide.EasingFunction(ease);
+		slide.FillBehavior(wuxm::Animation::FillBehavior::Stop);
+		slide.Duration(wux::DurationHelper::FromTimeSpan(std::chrono::milliseconds(240 * 100 / Values.MotionSpeed)));
+		wuxm::Animation::Storyboard board;
+		board.Children().Append(slide);
+		wuxm::Animation::Storyboard::SetTarget(slide, current);
+		wuxm::Animation::Storyboard::SetTargetProperty(slide, L"X");
+		board.Begin();
+	}
+
 
 	void Shell::_PlaceSearchIcon(const wux::FrameworkElement& label)
 	{
@@ -947,6 +1123,12 @@ namespace app
 			else if (_panel)
 				_panel->Close(false);
 		}));
+	}
+
+	void Shell::Defer(std::function<void()> action)
+	{
+		_deferred.push_back(std::move(action));
+		PostMessageW(_window, WM_APP + 4, 0, 0);
 	}
 
 	void Shell::PlayOpen()

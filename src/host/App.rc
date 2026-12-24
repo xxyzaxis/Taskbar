@@ -1,10 +1,11 @@
 #include <windows.h>
+#include "Version.h"
 1 ICON "App.ico"
 1 RT_MANIFEST "App.manifest"
 SHELL RCDATA "style.dll"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,2,0,0
-PRODUCTVERSION 0,2,0,0
+FILEVERSION APP_NUMBERS
+PRODUCTVERSION APP_NUMBERS
 FILETYPE VFT_APP
 BEGIN
 	BLOCK "StringFileInfo"
@@ -13,8 +14,8 @@ BEGIN
 		BEGIN
 			VALUE "FileDescription", "Taskbar and Start menu"
 			VALUE "ProductName", "Taskbar and Start menu"
-			VALUE "FileVersion", "0.2.0"
-			VALUE "ProductVersion", "0.2.0"
+			VALUE "FileVersion", APP_TEXT
+			VALUE "ProductVersion", APP_TEXT
 			VALUE "OriginalFilename", "TaskbarStart.exe"
 		END
 	END

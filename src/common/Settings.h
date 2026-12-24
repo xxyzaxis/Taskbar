@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <algorithm>
 
 namespace app
 {
@@ -11,6 +12,9 @@ namespace app
 		int Enabled = 1;
 		int Startup = 0;
 		int Dump = 0;
+		int UpdateAuto = 1;
+		int UpdateCheck = 0;
+		int UpdateInstall = 0;
 
 		std::wstring StartColor = L"#000000";
 		int StartOpacity = 100;
@@ -35,6 +39,8 @@ namespace app
 		int ClockDateSize = 11;
 		int ClockSpacing = 15;
 		int ClockLineGap = 0;
+		int ClockPosition = 0;
+		int ClockBell = 0;
 		int ClockAlign = 0;
 		int ClockOffsetX = 0;
 		int ClockOffsetY = 0;
@@ -87,6 +93,9 @@ namespace app
 			{ "general.enabled", &Settings::Enabled, 0, 1 },
 			{ "general.startup", &Settings::Startup, 0, 1 },
 			{ "general.dump", &Settings::Dump, 0, 1000000 },
+			{ "update.auto", &Settings::UpdateAuto, 0, 1 },
+			{ "update.check", &Settings::UpdateCheck, 0, 1000000 },
+			{ "update.install", &Settings::UpdateInstall, 0, 1000000 },
 			{ "start.opacity", &Settings::StartOpacity, 0, 100 },
 			{ "start.blur", &Settings::StartBlur, 0, 1 },
 			{ "start.hideborders", &Settings::StartHideBorders, 0, 1 },
@@ -103,6 +112,8 @@ namespace app
 			{ "clock.weight", &Settings::ClockWeight, 0, 900 },
 			{ "clock.timesize", &Settings::ClockTimeSize, 0, 20 },
 			{ "clock.datesize", &Settings::ClockDateSize, 0, 16 },
+			{ "clock.position", &Settings::ClockPosition, 0, 1 },
+			{ "clock.bell", &Settings::ClockBell, 0, 1 },
 			{ "clock.align", &Settings::ClockAlign, 0, 2 },
 			{ "clock.offsetx", &Settings::ClockOffsetX, -4, 24 },
 			{ "clock.offsety", &Settings::ClockOffsetY, -8, 8 },
@@ -257,6 +268,43 @@ namespace app
 
 		CloseHandle(file);
 		return isRead;
+	}
+
+	struct UpdateState
+	{
+		std::string Status = "none";
+		std::string Version;
+		std::string Current;
+
+		bool operator==(const UpdateState&) const = default;
+	};
+
+	inline std::string FindValue(const std::string& text, const std::string& key)
+	{
+		for (size_t start = 0; start < text.size();)
+		{
+			size_t end = std::min(text.find('\n', start), text.size());
+			std::string line = text.substr(start, end - start);
+			start = end + 1;
+			while (!line.empty() && line.back() == '\r')
+				line.pop_back();
+			if (line.size() > key.size() && line.compare(0, key.size(), key) == 0 && line[key.size()] == '=')
+				return line.substr(key.size() + 1);
+		}
+		return {};
+	}
+
+	inline UpdateState LoadUpdateState(const std::wstring& path)
+	{
+		UpdateState state;
+		std::string text;
+		if (!ReadAll(path, text, 4096))
+			return state;
+
+		state.Status = FindValue(text, "status");
+		state.Version = FindValue(text, "version").substr(0, 32);
+		state.Current = FindValue(text, "current").substr(0, 32);
+		return state;
 	}
 
 	inline bool WriteAll(const std::wstring& path, const std::string& text)

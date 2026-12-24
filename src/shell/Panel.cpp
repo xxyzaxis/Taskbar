@@ -70,6 +70,7 @@ namespace app
 		{
 			entry.Visibility(_shell->Values.Enabled ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 			FlattenButton(entry, _Ink(255).Color());
+			_AttachUpdate(strip);
 			if (!_shell->Values.Enabled)
 				Close(false);
 			return;
@@ -96,6 +97,7 @@ namespace app
 
 		strip.Children().Append(button);
 		_entry = winrt::make_weak(button);
+		_AttachUpdate(strip);
 		_Place(power, strip);
 
 		auto places = winrt::make_weak(strip);
@@ -106,6 +108,64 @@ namespace app
 			if (owner && anchor)
 				_Place(anchor, owner);
 		}));
+	}
+
+	void Panel::_AttachUpdate(const wuxc::Panel& strip)
+	{
+		wuxc::Button button{ nullptr };
+		for (const auto& child : strip.Children())
+			if (auto item = child.try_as<wuxc::Button>(); item && item.Name() == L"StyleUpdate")
+				button = item;
+
+		const auto& update = _shell->Update;
+		bool isShown = _shell->Values.Enabled && (update.Status == "available" || update.Status == "downloading");
+		if (!isShown)
+		{
+			if (button)
+				button.Visibility(wux::Visibility::Collapsed);
+			return;
+		}
+
+		if (!button)
+		{
+			button = wuxc::Button();
+			button.Name(L"StyleUpdate");
+			button.Width(40);
+			button.Height(40);
+			button.Padding({});
+			button.HorizontalAlignment(wux::HorizontalAlignment::Right);
+			button.VerticalAlignment(wux::VerticalAlignment::Center);
+			wux::Automation::AutomationProperties::SetAutomationId(button, L"StyleUpdate");
+			button.Click(Guard([this](auto&&, auto&&)
+			{
+				_page = 4;
+				Open();
+			}));
+			wuxc::Grid::SetColumnSpan(button, 16);
+			wuxc::Grid::SetRowSpan(button, 16);
+			strip.Children().Append(button);
+		}
+
+		wuxs::Ellipse dot;
+		dot.Width(7);
+		dot.Height(7);
+		dot.Fill(wuxm::SolidColorBrush(AccentColor(_shell->Values)));
+		dot.HorizontalAlignment(wux::HorizontalAlignment::Right);
+		dot.VerticalAlignment(wux::VerticalAlignment::Top);
+
+		wuxc::Grid face;
+		face.Width(22);
+		face.Height(22);
+		face.Children().Append(Glyph(L"\uE896", 16));
+		face.Children().Append(dot);
+		button.Content(face);
+		FlattenButton(button, _Ink(255).Color());
+
+		auto label = winrt::hstring(L"Update " + Widen(update.Version) + L" is available");
+		wux::Automation::AutomationProperties::SetName(button, label);
+		wuxc::ToolTipService::SetToolTip(button, winrt::box_value(label));
+		button.Visibility(wux::Visibility::Visible);
+		_update = winrt::make_weak(button);
 	}
 
 	void Panel::_Place(const wux::FrameworkElement& power, const wuxc::Panel& strip)
@@ -121,6 +181,8 @@ namespace app
 
 		if (std::abs(entry.Margin().Right - offset) > .5)
 			entry.Margin({ 0, 0, offset, 0 });
+		if (auto update = _update.get(); update && std::abs(update.Margin().Right - offset - 44) > .5)
+			update.Margin({ 0, 0, offset + 44, 0 });
 	}
 
 	void Panel::_Build(const wuxc::Grid& host)
@@ -393,7 +455,9 @@ namespace app
 			_Choice(L"Date size", &Settings::ClockDateSize, { { 9, L"9" }, { 10, L"10" }, { 11, L"11" }, { 12, L"12" }, { 13, L"13" }, { 14, L"14" } });
 			_Slider(L"Letter spacing", &Settings::ClockSpacing, -50, 200, 5, L"");
 			_Section(L"Position");
-			_Slider(L"Distance from tray icons", &Settings::ClockOffsetX, -4, 24, 1, L" px");
+			_Choice(L"Clock position", &Settings::ClockPosition, { { 0, L"Beside tray icons" }, { 1, L"Beside app icons" } }, true, true);
+			_Toggle(L"Notification bell beside clock", &Settings::ClockBell, false, values.ClockPosition);
+			_Slider(L"Distance from icons", &Settings::ClockOffsetX, -4, 24, 1, L" px");
 			_Slider(L"Vertical position", &Settings::ClockOffsetY, -8, 8, 1, L" px");
 			_Slider(L"Space between time and date", &Settings::ClockLineGap, -4, 6, 1, L" px");
 			_Choice(L"Text alignment", &Settings::ClockAlign, { { 0, L"Left" }, { 1, L"Center" }, { 2, L"Right" } });
@@ -422,6 +486,20 @@ namespace app
 		{
 			_Section(L"Startup");
 			_Toggle(L"Start with Windows", &Settings::Startup);
+			_Section(L"Updates");
+			_Toggle(L"Tell me when an update is available", &Settings::UpdateAuto);
+			const auto& update = _shell->Update;
+			if (update.Status == "available")
+				_Action((L"Update to " + Widen(update.Version)).c_str(), L"Downloads it from GitHub. The taskbar restarts and open folders close.", [this] { _Update([](Settings& next) { next.UpdateInstall++; }); });
+			else if (update.Status == "downloading")
+				_Action(L"Downloading update", L"The taskbar restarts when it is ready", [] {});
+			else
+			{
+				std::wstring note = update.Status == "checking" ? L"Checking GitHub" : update.Status == "failed" ? L"Could not reach GitHub or check the download. Try again later." : update.Status == "latest" ? L"You have the latest version" : L"Nothing downloads until you choose to update";
+				if (!update.Current.empty())
+					note = L"Version " + Widen(update.Current) + L". " + note;
+				_Action(L"Check for updates", note.c_str(), [this] { _Update([](Settings& next) { next.UpdateCheck++; }); });
+			}
 			_Section(L"Recovery");
 			_Action(L"Turn off customization", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });
 			_Action(L"Reset all settings", L"Returns every option here to its default", [this]
@@ -430,9 +508,13 @@ namespace app
 				{
 					int startup = next.Startup;
 					int dump = next.Dump;
+					int check = next.UpdateCheck;
+					int install = next.UpdateInstall;
 					next = Settings{};
 					next.Startup = startup;
 					next.Dump = dump;
+					next.UpdateCheck = check;
+					next.UpdateInstall = install;
 				});
 				_Paint();
 				Show(_page);
@@ -577,7 +659,7 @@ namespace app
 		_Row(label, group, isEnabled);
 	}
 
-	void Panel::_Choice(const wchar_t* label, int Settings::* member, const std::vector<std::pair<int, std::wstring>>& choices, bool isEnabled)
+	void Panel::_Choice(const wchar_t* label, int Settings::* member, const std::vector<std::pair<int, std::wstring>>& choices, bool isEnabled, bool isRefreshing)
 	{
 		wuxc::ComboBox input;
 		input.Width(176);
@@ -594,6 +676,8 @@ namespace app
 			int index = sender.as<wuxc::ComboBox>().SelectedIndex();
 			if (index >= 0)
 				_Update([&](Settings& next) { next.*member = keys[index]; });
+			if (isRefreshing)
+				_shell->Defer([this] { Show(_page); });
 		}));
 		_Row(label, input, isEnabled);
 	}
