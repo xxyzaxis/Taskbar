@@ -1,4 +1,4 @@
-param([switch]$Previous)
+param([switch]$Previous, [switch]$Stock)
 . ./tests/Common.ps1
 $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
 $left, $top = if ($wide) { 543, 154 } else { 639, 294 }
@@ -6,7 +6,10 @@ choco install ffmpeg-full --no-progress -y | Select-Object -Last 1
 $env:Path += ';C:\ProgramData\chocolatey\bin'
 Prepare-Desktop
 $program = if ($Previous) { "$PWD\dist\old\Umbra-$(if ($wide) { 'arm64' } else { 'x64' }).exe" } else { $Exe }
-"install $(App '--install --startup' $program)"; Start-Sleep 6; Key 0x1B; Click 1000 500; Start-Sleep 5
+if ($Stock) {
+	Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' SystemUsesLightTheme 0
+	Get-Process explorer, StartMenuExperienceHost, SearchHost -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 8; Key 0x1B; Click 1000 500; Start-Sleep 3
+} else { "install $(App '--install --startup' $program)"; Start-Sleep 6; Key 0x1B; Click 1000 500; Start-Sleep 5 }
 function Record($name, $block) {
 	$info = New-Object Diagnostics.ProcessStartInfo 'ffmpeg', "-y -f gdigrab -framerate 30 -draw_mouse 0 -video_size 1920x1080 -i desktop -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p `"$Out\$name.mp4`""
 	$info.RedirectStandardInput = $true; $info.UseShellExecute = $false

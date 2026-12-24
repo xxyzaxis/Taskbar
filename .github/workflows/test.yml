@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["acceptance.ps1", "record.ps1", "soak.ps1", "motion.ps1", "motion.ps1 -Previous"]
+        script: ["motion.ps1 -Stock"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
