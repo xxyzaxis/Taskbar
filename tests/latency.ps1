@@ -28,9 +28,13 @@ function Median($values) { $sorted = @($values | Sort-Object); $sorted[[int][mat
 function Series($name, $count = 8, $rest = 900) {
 	Key 0x1B; Click 200 700; Start-Sleep 2
 	$rows = foreach ($pass in 1..$count) { ,([Latency]::Measure($left + 40, $top + 90, 300, 260, 1500)); Key 0x1B; Start-Sleep -Milliseconds $rest }
+	$script:Medians[$name] = (Median ($rows | % { $_[0] })), (Median ($rows | % { $_[1] }))
 	Write-Host ("{0,-22} first {1,5:n0} ms  settled {2,5:n0} ms  frames {3,3}  all first: {4}" -f $name, (Median ($rows | % { $_[0] })), (Median ($rows | % { $_[1] })), (Median ($rows | % { $_[2] })), (($rows | % { '{0:n0}' -f $_[0] }) -join ' '))
 }
+$script:Medians = @{}
 Prepare-Desktop
+[void][Native]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
+Get-Process StartMenuExperienceHost | Stop-Process -Force; Start-Sleep 5
 Key 0x5B; Start-Sleep 2; Key 0x1B; Start-Sleep 1
 Series 'stock'
 "install $(App '--install --startup' $Exe)"; Start-Sleep 9; Click 200 700; Start-Sleep 2
@@ -41,4 +45,6 @@ Setting 'open.style' 2; Setting 'clock.position' 1; Series 'centered clock' 7 70
 Key 0x5B; Start-Sleep 1; [void](Shot 'open-default'); Key 0x1B; Start-Sleep 1
 Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 290 } else { 360 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B; Start-Sleep 1; Setting 'open.place' 0
 Get-Content "$Data\shell-1.log"
-exit 0
+Check 'opens as fast as stock' ($Medians['default'][0] -le $Medians['stock'][0] + 60) "$($Medians['default'][0]) ms, stock $($Medians['stock'][0]) ms"
+Check 'instant style settles no later than stock' ($Medians['style 0'][1] -le $Medians['stock'][1] + 40) "$($Medians['style 0'][1]) ms, stock $($Medians['stock'][1]) ms"
+exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
