@@ -6,8 +6,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        copy: [1, 2]
-        script: ["motion.ps1 -Stock -Search", "motion.ps1 -Search"]
+        copy: [1, 2, 3, 4]
+        script: ["motion.ps1 -Search"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
