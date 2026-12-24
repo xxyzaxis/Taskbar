@@ -19,7 +19,7 @@
 #include "../common/Settings.h"
 #include "Version.h"
 
-using namespace umbra;
+using namespace app;
 
 namespace
 {
@@ -37,13 +37,13 @@ namespace
 	{
 		PWSTR path = nullptr;
 		SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path);
-		std::wstring folder = std::wstring(path) + L"\\Programs\\Umbra";
+		std::wstring folder = std::wstring(path) + L"\\Programs\\TaskbarStart";
 		CoTaskMemFree(path);
 		return folder;
 	}
 
 	std::wstring SettingsPath() { return BaseFolder() + L"\\data\\settings.ini"; }
-	std::wstring InstalledPath() { return BaseFolder() + L"\\Umbra.exe"; }
+	std::wstring InstalledPath() { return BaseFolder() + L"\\TaskbarStart.exe"; }
 
 	std::wstring OwnPath()
 	{
@@ -87,7 +87,7 @@ namespace
 			for (unsigned char value : ShellImage())
 				hash = (hash ^ value) * 1099511628211ull;
 			wchar_t name[64];
-			swprintf(name, 64, L"\\shell\\umbra-%016llx.dll", hash);
+			swprintf(name, 64, L"\\shell\\style-%016llx.dll", hash);
 			return BaseFolder() + name;
 		}();
 		return path;
@@ -165,7 +165,7 @@ namespace
 		std::string current;
 		if (!ReadAll(shell, current, image.size() + 1) || current != image)
 			isReady = WriteAll(shell, image) && isReady;
-		DeleteFileW((base + L"\\Umbra.old.exe").c_str());
+		DeleteFileW((base + L"\\TaskbarStart.old.exe").c_str());
 
 		WIN32_FIND_DATAW found{};
 		HANDLE search = FindFirstFileW((base + L"\\shell\\*.dll").c_str(), &found);
@@ -221,7 +221,7 @@ namespace
 		std::vector<HMODULE> modules(2048);
 		DWORD size = 0;
 		bool isFound = false;
-		std::wstring own = isAnyVersion ? L"\\Umbra\\shell\\umbra-" : ShellPath();
+		std::wstring own = isAnyVersion ? L"\\TaskbarStart\\shell\\style-" : ShellPath();
 		if (EnumProcessModulesEx(process, modules.data(), DWORD(modules.size() * sizeof(HMODULE)), &size, LIST_MODULES_ALL))
 			for (size_t index = 0; index < std::min<size_t>(modules.size(), size / sizeof(HMODULE)) && !isFound; index++)
 			{
@@ -497,9 +497,9 @@ namespace
 		std::wstring line = L"\"" + InstalledPath() + L"\" --background";
 		const wchar_t* path = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 		if (settings.Startup)
-			RegSetKeyValueW(HKEY_CURRENT_USER, path, L"Umbra", REG_SZ, line.c_str(), DWORD((line.size() + 1) * sizeof(wchar_t)));
+			RegSetKeyValueW(HKEY_CURRENT_USER, path, L"TaskbarStart", REG_SZ, line.c_str(), DWORD((line.size() + 1) * sizeof(wchar_t)));
 		else
-			RegDeleteKeyValueW(HKEY_CURRENT_USER, path, L"Umbra");
+			RegDeleteKeyValueW(HKEY_CURRENT_USER, path, L"TaskbarStart");
 	}
 
 	struct Background
@@ -707,7 +707,7 @@ namespace
 
 	int RunBackground()
 	{
-		HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\Umbra.Background");
+		HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\TaskbarStart.Background");
 		if (!mutex)
 			return 0;
 		if (GetLastError() == ERROR_ALREADY_EXISTS)
@@ -723,9 +723,9 @@ namespace
 		WNDCLASSW definition{};
 		definition.lpfnWndProc = Procedure;
 		definition.hInstance = GetModuleHandleW(nullptr);
-		definition.lpszClassName = L"Umbra.Background";
+		definition.lpszClassName = L"TaskbarStart.Background";
 		RegisterClassW(&definition);
-		background.Window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Umbra.Background", L"Umbra", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, definition.hInstance, nullptr);
+		background.Window = CreateWindowExW(WS_EX_TOOLWINDOW, L"TaskbarStart.Background", L"TaskbarStart", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, definition.hInstance, nullptr);
 		ChangeWindowMessageFilterEx(background.Window, taskbar_created, MSGFLT_ALLOW, nullptr);
 		ChangeWindowMessageFilterEx(background.Window, WM_CLOSE, MSGFLT_ALLOW, nullptr);
 
@@ -740,7 +740,7 @@ namespace
 			background.RequestRenewal();
 		ApplyStartup(background.Values);
 		background.Schedule();
-		Log(L"background started " UMBRA_VERSION);
+		Log(L"background started " APP_VERSION);
 
 		while (true)
 		{
@@ -783,7 +783,7 @@ namespace
 	{
 		for (int attempt = 0; attempt < 100; attempt++)
 		{
-			HANDLE mutex = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, L"Local\\Umbra.Background");
+			HANDLE mutex = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, L"Local\\TaskbarStart.Background");
 			if (!mutex && GetLastError() == ERROR_FILE_NOT_FOUND)
 				return true;
 			if (HANDLE held = mutex)
@@ -792,7 +792,7 @@ namespace
 					ReleaseMutex(held);
 				CloseHandle(held);
 			}
-			if (HWND window = FindWindowW(L"Umbra.Background", nullptr))
+			if (HWND window = FindWindowW(L"TaskbarStart.Background", nullptr))
 				PostMessageW(window, WM_CLOSE, 0, 0);
 			Sleep(100);
 		}
@@ -818,12 +818,12 @@ namespace
 	{
 		PWSTR path = nullptr;
 		SHGetKnownFolderPath(FOLDERID_Programs, 0, nullptr, &path);
-		std::wstring text = std::wstring(path) + L"\\Umbra.lnk";
+		std::wstring text = std::wstring(path) + L"\\Taskbar and Start settings.lnk";
 		CoTaskMemFree(path);
 		return text;
 	}
 
-	const wchar_t* uninstall_key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Umbra";
+	const wchar_t* uninstall_key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TaskbarStart";
 
 	void RestartShell()
 	{
@@ -873,8 +873,34 @@ namespace
 			ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
 	}
 
+	void ImportPrevious()
+	{
+		std::wstring parent = BaseFolder();
+		parent = parent.substr(0, parent.find_last_of(L'\\'));
+		std::wstring previous = parent + L"\\Umbra";
+		std::wstring program = previous + L"\\Umbra.exe";
+		if (GetFileAttributesW(program.c_str()) == INVALID_FILE_ATTRIBUTES)
+			return;
+
+		Settings settings;
+		bool isKept = TryLoadSettings(previous + L"\\data\\settings.ini", settings);
+		if (HANDLE process = Launch(program, L"--uninstall --silent"))
+		{
+			WaitForSingleObject(process, 60000);
+			CloseHandle(process);
+		}
+		for (int attempt = 0; attempt < 100 && GetFileAttributesW(previous.c_str()) != INVALID_FILE_ATTRIBUTES; attempt++)
+			Sleep(200);
+		for (int attempt = 0; attempt < 50 && !ShellProcess(); attempt++)
+			Sleep(200);
+
+		if (isKept && GetFileAttributesW(SettingsPath().c_str()) == INVALID_FILE_ATTRIBUTES && PrepareFiles())
+			SaveSettings(SettingsPath(), settings);
+	}
+
 	int Install(bool isStartup, bool isStartupChosen)
 	{
+		ImportPrevious();
 		if (!StopBackground())
 			return 5;
 
@@ -890,7 +916,7 @@ namespace
 
 		if (_wcsicmp(OwnPath().c_str(), InstalledPath().c_str()) != 0)
 		{
-			std::wstring old = BaseFolder() + L"\\Umbra.old.exe";
+			std::wstring old = BaseFolder() + L"\\TaskbarStart.old.exe";
 			MoveFileExW(InstalledPath().c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING);
 			if (!CopyFileW(OwnPath().c_str(), InstalledPath().c_str(), FALSE))
 			{
@@ -912,10 +938,9 @@ namespace
 		HKEY key = nullptr;
 		if (RegCreateKeyExW(HKEY_CURRENT_USER, uninstall_key, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) == ERROR_SUCCESS)
 		{
-			SetText(key, L"DisplayName", L"Umbra");
-			SetText(key, L"DisplayVersion", UMBRA_VERSION);
-			SetText(key, L"Publisher", L"Umbra");
-			SetText(key, L"DisplayIcon", InstalledPath());
+			SetText(key, L"DisplayName", L"Taskbar and Start menu");
+			SetText(key, L"DisplayVersion", APP_VERSION);
+				SetText(key, L"DisplayIcon", InstalledPath());
 			SetText(key, L"InstallLocation", BaseFolder());
 			SetText(key, L"UninstallString", L"\"" + InstalledPath() + L"\" --uninstall");
 			SetText(key, L"QuietUninstallString", L"\"" + InstalledPath() + L"\" --uninstall --silent");
@@ -929,7 +954,7 @@ namespace
 		if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))))
 		{
 			link->SetPath(InstalledPath().c_str());
-			link->SetDescription(L"Turn Umbra on or off");
+			link->SetDescription(L"Turn taskbar and Start customization on or off");
 			IPersistFile* file = nullptr;
 			if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file))))
 			{
@@ -966,7 +991,7 @@ namespace
 
 		wchar_t system[MAX_PATH]{};
 		GetSystemDirectoryW(system, MAX_PATH);
-		std::wstring line = L"/d /c \"for /l %i in (1,1,20) do @(if exist Umbra (rmdir /s /q Umbra & ping -n 2 127.0.0.1 >nul))\"";
+		std::wstring line = L"/d /c \"for /l %i in (1,1,20) do @(if exist TaskbarStart (rmdir /s /q TaskbarStart & ping -n 2 127.0.0.1 >nul))\"";
 		if (HANDLE process = Launch(std::wstring(system) + L"\\cmd.exe", line, false, parent.c_str()))
 			CloseHandle(process);
 		return 0;
@@ -981,7 +1006,7 @@ namespace
 		TASKDIALOGCONFIG config{ sizeof(config) };
 		config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS | TDF_SIZE_TO_CONTENT | (isChecked && *isChecked ? TDF_VERIFICATION_FLAG_CHECKED : 0);
 		config.hInstance = GetModuleHandleW(nullptr);
-		config.pszWindowTitle = L"Umbra";
+		config.pszWindowTitle = L"Taskbar and Start menu";
 		config.pszMainIcon = MAKEINTRESOURCEW(1);
 		config.pszMainInstruction = title;
 		config.pszContent = content;
@@ -1028,7 +1053,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		return Install(has(L"--startup"), true);
 	if (has(L"--uninstall"))
 	{
-		if (!has(L"--silent") && Ask(L"Remove Umbra?", L"Your original taskbar and Start menu come back. The taskbar restarts briefly.", { { 10, L"Remove Umbra" } }, nullptr, nullptr) != 10)
+		if (!has(L"--silent") && Ask(L"Remove taskbar and Start customization?", L"Your original taskbar and Start menu come back. The taskbar restarts briefly.", { { 10, L"Remove" } }, nullptr, nullptr) != 10)
 			return 1;
 		return Uninstall();
 	}
@@ -1037,13 +1062,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	if (!isInstalled)
 	{
 		BOOL isStartup = TRUE;
-		int choice = Ask(L"Install Umbra", L"Transparent taskbar, black Start menu, and settings inside Start.\n\nTo turn it off at any time, press Ctrl+Alt+Shift+U.", { { 10, L"Install" } }, L"Start with Windows", &isStartup);
+		int choice = Ask(L"Customize the taskbar and Start menu", L"Transparent taskbar, black Start menu, and settings inside Start.\n\nTo turn it off at any time, press Ctrl+Alt+Shift+U.", { { 10, L"Install" } }, L"Start with Windows", &isStartup);
 		if (choice != 10)
 			return 1;
 
 		int status = Install(isStartup, true);
 		if (status)
-			Ask(L"Umbra could not be installed", status == 5 ? L"A running copy of Umbra did not close. Sign out, sign in, and try again." : L"Windows did not allow the files to be copied. Close any open Umbra window and try again.", { { 10, L"Close" } }, nullptr, nullptr);
+			Ask(L"Installation did not finish", status == 5 ? L"A running copy did not close. Sign out, sign in, and try again." : L"Windows did not allow the files to be copied. Close any open window of this app and try again.", { { 10, L"Close" } }, nullptr, nullptr);
 		return status;
 	}
 
@@ -1051,7 +1076,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		CloseHandle(process);
 
 	bool isEnabled = LoadSettings(SettingsPath()).Enabled;
-	int choice = Ask(isEnabled ? L"Umbra is on" : L"Umbra is off", L"Ctrl+Alt+Shift+U switches it on or off.", { { 10, isEnabled ? L"Turn off and restore Windows defaults" : L"Turn on" }, { 11, L"Uninstall" } }, nullptr, nullptr);
+	int choice = Ask(isEnabled ? L"Customization is on" : L"Customization is off", L"Ctrl+Alt+Shift+U switches it on or off.", { { 10, isEnabled ? L"Turn off and restore Windows defaults" : L"Turn on" }, { 11, L"Uninstall" } }, nullptr, nullptr);
 	if (choice == 10)
 		SetEnabled(!isEnabled);
 	if (choice == 11)

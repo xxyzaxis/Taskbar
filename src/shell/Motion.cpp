@@ -1,6 +1,6 @@
 #include "Shell.h"
 
-namespace umbra::motion
+namespace app::motion
 {
 	static wf::TimeSpan Span(int milliseconds, float speed)
 	{
@@ -30,7 +30,7 @@ namespace umbra::motion
 		visual.StartAnimation(L"Scale", animation);
 	}
 
-	void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, int delay, float speed)
+	void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed)
 	{
 		wuxh::ElementCompositionPreview::SetIsTranslationEnabled(element, true);
 		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
@@ -39,19 +39,15 @@ namespace umbra::motion
 		Center(element, visual);
 
 		auto opacity = compositor.CreateScalarKeyFrameAnimation();
-		opacity.InsertKeyFrame(0, 0);
+		opacity.InsertKeyFrame(0, faded);
 		opacity.InsertKeyFrame(1, 1, compositor.CreateLinearEasingFunction());
 		opacity.Duration(Span(milliseconds / 2, speed));
-		opacity.DelayTime(Span(delay, speed));
-		opacity.DelayBehavior(wuc::AnimationDelayBehavior::SetInitialValueBeforeDelay);
 		visual.StartAnimation(L"Opacity", opacity);
 
 		auto translation = compositor.CreateVector3KeyFrameAnimation();
 		translation.InsertKeyFrame(0, offset);
 		translation.InsertKeyFrame(1, { 0, 0, 0 }, ease);
 		translation.Duration(Span(milliseconds, speed));
-		translation.DelayTime(Span(delay, speed));
-		translation.DelayBehavior(wuc::AnimationDelayBehavior::SetInitialValueBeforeDelay);
 		visual.StartAnimation(L"Translation", translation);
 
 		if (scale == 1)
@@ -64,27 +60,31 @@ namespace umbra::motion
 		visual.StartAnimation(L"Scale", zoom);
 	}
 
-	void AttachImplicit(const wux::UIElement& element, float distance, int milliseconds, float speed)
+	void AttachImplicit(const wux::UIElement& element, int milliseconds, float speed)
 	{
-		wuxh::ElementCompositionPreview::SetIsTranslationEnabled(element, true);
 		auto compositor = wuxh::ElementCompositionPreview::GetElementVisual(element).Compositor();
 
 		auto opacity = compositor.CreateScalarKeyFrameAnimation();
 		opacity.Target(L"Opacity");
 		opacity.InsertKeyFrame(0, 0);
 		opacity.InsertKeyFrame(1, 1);
-		opacity.Duration(Span(milliseconds / 2, speed));
-
-		auto translation = compositor.CreateVector3KeyFrameAnimation();
-		translation.Target(L"Translation");
-		translation.InsertKeyFrame(0, { 0, distance, 0 });
-		translation.InsertKeyFrame(1, { 0, 0, 0 }, Ease(compositor));
-		translation.Duration(Span(milliseconds, speed));
+		opacity.Duration(Span(milliseconds, speed));
 
 		auto show = compositor.CreateAnimationGroup();
 		show.Add(opacity);
-		show.Add(translation);
 		wuxh::ElementCompositionPreview::SetImplicitShowAnimation(element, show);
+	}
+
+	void Reveal(const wux::UIElement& element, int milliseconds)
+	{
+		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
+		auto compositor = visual.Compositor();
+		auto opacity = compositor.CreateScalarKeyFrameAnimation();
+		opacity.InsertKeyFrame(0, 0);
+		opacity.InsertKeyFrame(.85f, 0);
+		opacity.InsertKeyFrame(1, 1);
+		opacity.Duration(std::chrono::milliseconds(milliseconds));
+		visual.StartAnimation(L"Opacity", opacity);
 	}
 
 	void DetachImplicit(const wux::UIElement& element)

@@ -1,7 +1,7 @@
 #pragma once
 #include "Shell.h"
 
-namespace umbra
+namespace app
 {
 	class Panel
 	{

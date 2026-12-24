@@ -1,7 +1,7 @@
 #include "Shell.h"
 #include "Panel.h"
 
-namespace umbra
+namespace app
 {
 	static thread_local Shell* current_shell = nullptr;
 	static std::mutex windows_lock;
@@ -107,7 +107,7 @@ namespace umbra
 
 	void Log(const std::wstring& text)
 	{
-		OutputDebugStringW((L"[Umbra] " + text).c_str());
+		OutputDebugStringW((L"[TaskbarStart] " + text).c_str());
 
 		std::wstring path = RootFolder() + L"\\data\\shell-" + std::to_wstring(int(CurrentHost())) + L".log";
 		WIN32_FILE_ATTRIBUTE_DATA data{};
@@ -169,10 +169,10 @@ namespace umbra
 		WNDCLASSW definition{};
 		definition.lpfnWndProc = _Procedure;
 		definition.hInstance = GetModuleHandleW(nullptr);
-		definition.lpszClassName = L"Umbra.Shell";
+		definition.lpszClassName = L"TaskbarStart.Shell";
 		RegisterClassW(&definition);
 
-		_window = CreateWindowExW(0, L"Umbra.Shell", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, definition.hInstance, nullptr);
+		_window = CreateWindowExW(0, L"TaskbarStart.Shell", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, definition.hInstance, nullptr);
 		if (!_window)
 		{
 			Log(L"message window failed " + std::to_wstring(GetLastError()));
@@ -216,6 +216,27 @@ namespace umbra
 					if (item.Kind == Role::PowerButton)
 						shell->Apply(item);
 			}
+			else if (message == WM_APP + 4)
+			{
+				if (!shell->Values.Enabled || !IsDarkColor(shell->Values.StartColor))
+					return 0;
+				for (const auto& item : shell->_tracked)
+					if (auto element = item.Kind == Role::WebContent ? item.Element.get() : nullptr)
+					{
+						motion::Reveal(element, 950);
+						shell->_is_web_revealed = true;
+					}
+			}
+			else if (message == WM_TIMER && first == 3)
+			{
+				KillTimer(window, 3);
+				shell->PlayOpen();
+			}
+			else if (message == WM_TIMER && first == 2)
+			{
+				KillTimer(window, 2);
+				shell->Refresh();
+			}
 			else if (message == WM_TIMER && first == 1)
 			{
 				KillTimer(window, 1);
@@ -244,8 +265,12 @@ namespace umbra
 		if (next == Values)
 			return;
 
+		bool isDisabling = Values.Enabled && !next.Enabled;
 		Values = next;
-		Refresh();
+		if (isDisabling && CurrentHost() == Host::Explorer)
+			SetTimer(_window, 2, 350, nullptr);
+		else
+			Refresh();
 
 		if (_panel)
 			_panel->Sync();
@@ -293,8 +318,9 @@ namespace umbra
 	void Shell::Commit(const Settings& settings)
 	{
 		Values = settings;
+		if (!_is_save_pending)
+			SetTimer(_window, 1, 50, nullptr);
 		_is_save_pending = true;
-		SetTimer(_window, 1, 60, nullptr);
 		Refresh();
 	}
 
@@ -320,7 +346,8 @@ namespace umbra
 
 			for (const auto& item : _tracked)
 				if (auto element = item.Element.get(); element && _scaled.contains(item.Key))
-					motion::ScaleTo(element, 1, 1, 1);
+					if (auto icon = FindIcon(element, item.Kind))
+						motion::ScaleTo(icon, 1, 1, 1);
 			_scaled.clear();
 		}
 
@@ -483,7 +510,7 @@ namespace umbra
 				Track(element, Role::ClockDate);
 			else if (name == L"TimeInnerTextBlock")
 				Track(element, Role::ClockTime);
-			else if (type == L"Taskbar.TaskListButton" || type == L"Taskbar.ExperienceToggleButton" || type == L"SystemTray.OmniButton" || type == L"SystemTray.NotifyIconView" || type == L"SystemTray.ChevronIconView")
+			else if (type == L"Taskbar.TaskListButton" || type == L"Taskbar.ExperienceToggleButton")
 				Track(element, Role::TaskbarItem);
 			return;
 		}
@@ -495,7 +522,11 @@ namespace umbra
 		if (name == L"SearchTextBox")
 			return Track(element, Role::FieldInput);
 
-		if (name == L"AcrylicBorder" || name == L"AppBorder" || name == L"AccentAppBorder")
+		if (type == L"WebView2Standalone.Controls.WebView2")
+			Track(element, Role::WebContent);
+		else if (name == L"QueryFormulationRoot")
+			Track(element, Role::SearchBody);
+		else if (name == L"AcrylicBorder" || name == L"AppBorder" || name == L"AccentAppBorder")
 			Track(element, Role::Surface);
 		else if (name == L"TaskbarSearchBackground")
 			Track(element, Role::FieldBorder);
@@ -518,9 +549,9 @@ namespace umbra
 			Track(element, Role::FieldBorder);
 		else if (type.ends_with(L".Rectangle") && name.empty() && host == Host::Start && FindParent(element, L"StartDocked.LauncherFrame"))
 			Track(element, Role::Divider);
-		else if (type == L"StartMenu.PinnedListTile" || type == L"StartDocked.AppListViewItem" || type == L"StartDocked.AllAppsGridListViewItem" || type == L"StartDocked.NavigationPaneButton" || type == L"StartMenu.CategoryControl")
+		else if (type.ends_with(L".GridViewItem") || type == L"StartDocked.AppListViewItem" || type == L"StartDocked.AllAppsGridListViewItem" || type == L"StartDocked.NavigationPaneButton" || type == L"StartMenu.CategoryControl")
 			Track(element, Role::Tile);
-		else if (type == L"StartMenu.FolderModal" || type == L"StartMenu.ExpandedFolderList" || type == L"StartDocked.AllAppsPane" || type == L"StartMenu.PinnedList")
+		else if (type == L"StartMenu.FolderModal" || type == L"StartMenu.ExpandedFolderList" || type == L"StartDocked.AllAppsPane")
 			Track(element, Role::Section);
 		else if (type == L"StartDocked.PowerOptionsView")
 			Track(element, Role::PowerButton);
@@ -570,7 +601,7 @@ namespace umbra
 			element.Loaded(Guard([this](const wf::IInspectable& sender, auto&&)
 			{
 				if (IsMotion(&Settings::MotionMenus))
-					motion::Enter(sender.as<wux::UIElement>(), { 0, 6.f * Values.MotionIntensity / 100, 0 }, 1 - .03f * Values.MotionIntensity / 100, 220, 0, Values.MotionSpeed / 100.f);
+					motion::Enter(sender.as<wux::UIElement>(), { 0, 6.f * Values.MotionIntensity / 100, 0 }, 1 - .03f * Values.MotionIntensity / 100, 200, 0, Values.MotionSpeed / 100.f);
 			}));
 		}
 
@@ -603,31 +634,59 @@ namespace umbra
 		{
 			return wux::Input::PointerEventHandler(Guard([=, this](const wf::IInspectable& sender, auto&&)
 			{
-				auto target = sender.as<wux::UIElement>();
-				void* key = winrt::get_abi(sender.as<wux::FrameworkElement>());
+				auto owner = sender.as<wux::FrameworkElement>();
+				void* key = winrt::get_abi(owner);
 				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || Values.MotionTaskbar);
 				float amount = isAllowed ? change * Values.MotionIntensity / 100 : 0;
 				if (amount == 0 && !_scaled.contains(key))
+					return;
+
+				auto icon = FindIcon(owner, kind);
+				if (!icon)
 					return;
 
 				if (amount == 0)
 					_scaled.erase(key);
 				else
 					_scaled.insert(key);
-				motion::ScaleTo(target, 1 + amount, milliseconds, Values.MotionSpeed / 100.f);
+				motion::ScaleTo(icon, 1 + amount, milliseconds, Values.MotionSpeed / 100.f);
 			}));
 		};
 
-		auto enter = react(&Settings::MotionHover, item.Kind == Role::Tile ? .035f : .06f, 260);
-		auto press = react(&Settings::MotionPress, -.05f, 120);
-		auto leave = react(&Settings::MotionHover, 0, 320);
+		auto enter = react(&Settings::MotionHover, .06f, 220);
+		auto leave = react(&Settings::MotionHover, 0, 260);
 
 		element.AddHandler(wux::UIElement::PointerEnteredEvent(), winrt::box_value(enter), true);
-		element.AddHandler(wux::UIElement::PointerPressedEvent(), winrt::box_value(press), true);
-		element.AddHandler(wux::UIElement::PointerReleasedEvent(), winrt::box_value(enter), true);
 		element.AddHandler(wux::UIElement::PointerExitedEvent(), winrt::box_value(leave), true);
 		element.AddHandler(wux::UIElement::PointerCanceledEvent(), winrt::box_value(leave), true);
-		element.AddHandler(wux::UIElement::PointerCaptureLostEvent(), winrt::box_value(leave), true);
+		if (item.Kind == Role::TaskbarItem)
+			return;
+
+		element.AddHandler(wux::UIElement::PointerPressedEvent(), winrt::box_value(react(&Settings::MotionPress, -.06f, 100)), true);
+		element.AddHandler(wux::UIElement::PointerReleasedEvent(), winrt::box_value(enter), true);
+	}
+
+	wux::UIElement Shell::FindIcon(const wux::FrameworkElement& element, Role role) const
+	{
+		std::function<wux::UIElement(const wux::DependencyObject&, int)> find = [&](const wux::DependencyObject& node, int depth) -> wux::UIElement
+		{
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(node); index++)
+			{
+				auto child = wuxm::VisualTreeHelper::GetChild(node, index);
+				if (auto item = child.try_as<wux::FrameworkElement>())
+				{
+					auto name = item.Name();
+					bool isIcon = role == Role::TaskbarItem ? name == L"IconPanel" || name == L"ExperienceToggleButtonRootPanel" : name == L"LogoContainer" || name == L"UserTileIcon" || child.try_as<wuxc::FontIcon>() || child.try_as<wuxc::Image>();
+					if (isIcon)
+						return item;
+				}
+				if (depth < 14)
+					if (auto found = find(child, depth + 1))
+						return found;
+			}
+			return nullptr;
+		};
+		return find(element, 0);
 	}
 
 	void Shell::Apply(Tracked& item)
@@ -771,7 +830,7 @@ namespace umbra
 		case Role::Section:
 			if (IsMotion(&Settings::MotionSections))
 			{
-				motion::AttachImplicit(element, 14.f * Values.MotionIntensity / 100, 320, Values.MotionSpeed / 100.f);
+				motion::AttachImplicit(element, 180, Values.MotionSpeed / 100.f);
 				_sections.insert(item.Key);
 			}
 			else if (_sections.erase(item.Key))
@@ -832,7 +891,7 @@ namespace umbra
 			auto item = child.try_as<wux::FrameworkElement>();
 			if (item && item.Name() == L"Icon")
 				icon = item;
-			else if (item && item.Name() == L"UmbraSearchIcon")
+			else if (item && item.Name() == L"StyleSearchIcon")
 				glyph = item.try_as<wuxc::FontIcon>();
 		}
 		if (!icon)
@@ -854,7 +913,7 @@ namespace umbra
 		if (!glyph)
 		{
 			glyph = wuxc::FontIcon();
-			glyph.Name(L"UmbraSearchIcon");
+			glyph.Name(L"StyleSearchIcon");
 			glyph.Glyph(L"\uE721");
 			glyph.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
 			glyph.FontSize(15);
@@ -887,7 +946,12 @@ namespace umbra
 		{
 			if (change.Visible())
 			{
-				PlayOpen();
+				if (CurrentHost() == Host::Search && !_is_web_revealed)
+					PostMessageW(_window, WM_APP + 4, 0, 0);
+				if (CurrentHost() == Host::Search)
+					SetTimer(_window, 3, 30, nullptr);
+				else
+					PlayOpen();
 				PostMessageW(_window, WM_APP + 3, 0, 0);
 			}
 			else if (_panel)
@@ -897,8 +961,15 @@ namespace umbra
 
 	void Shell::PlayOpen()
 	{
-		auto toggle = CurrentHost() == Host::Search ? &Settings::MotionSearch : &Settings::MotionStart;
-		if (!IsMotion(toggle))
+		if (CurrentHost() == Host::Search)
+		{
+			for (const auto& item : _tracked)
+				if (auto body = item.Kind == Role::SearchBody && IsMotion(&Settings::MotionSearch) ? item.Element.get() : nullptr)
+					motion::Enter(body, { 0, 8.f * Values.MotionIntensity / 100, 0 }, 1, 200, .6f, Values.MotionSpeed / 100.f);
+			return;
+		}
+
+		if (!IsMotion(&Settings::MotionStart))
 			return;
 
 		auto window = wux::Window::Current();

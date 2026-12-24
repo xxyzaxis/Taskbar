@@ -4,7 +4,7 @@
 #include <vector>
 #include <functional>
 
-namespace umbra
+namespace app
 {
 	struct Settings
 	{

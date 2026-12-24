@@ -20,20 +20,20 @@ for arch in ${ARCHS:-x86_64 aarch64}; do
 	done
 	for job in $(jobs -p); do wait "$job"; done
 
-	"$zig" c++ "${flags[@]}" -shared -s "$out"/{Tap,Shell,Motion}.o $([ -f "$out/Panel.o" ] && echo "$out/Panel.o") -o "$out/umbra-shell.dll" \
+	"$zig" c++ "${flags[@]}" -shared -s "$out"/{Tap,Shell,Motion}.o $([ -f "$out/Panel.o" ] && echo "$out/Panel.o") -o "$out/style.dll" \
 		-lole32 -loleaut32 -luser32 -lgdi32 -ladvapi32 -lapi-ms-win-core-winrt-l1-1-0 -lapi-ms-win-core-winrt-string-l1-1-0 -lapi-ms-win-core-winrt-error-l1-1-1
 
-	cp src/host/{Umbra.rc,Umbra.ico,Umbra.manifest} "$out/"
-	(cd "$out" && "$zig" rc /:auto-includes gnu Umbra.rc Umbra.res)
-	"$zig" c++ "${flags[@]}" -s -municode -Wl,--subsystem,windows src/host/main.cpp "$out/Umbra.res" -o "dist/Umbra-$label.exe" \
+	cp src/host/{App.rc,App.ico,App.manifest} "$out/"
+	(cd "$out" && "$zig" rc /:auto-includes gnu App.rc App.res)
+	"$zig" c++ "${flags[@]}" -s -municode -Wl,--subsystem,windows src/host/main.cpp "$out/App.res" -o "dist/Setup-$label.exe" \
 		-lole32 -luuid -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lcomctl32 -lpsapi
 	rm -f dist/*.pdb
-	python3 - "dist/Umbra-$label.exe" <<'CHECK'
+	python3 - "dist/Setup-$label.exe" <<'CHECK'
 import struct, sys
 data = open(sys.argv[1], "rb").read()
 header = struct.unpack_from("<I", data, 60)[0]
 if struct.unpack_from("<H", data, header + 24 + 68)[0] != 2:
-	sys.exit("Umbra.exe must use the Windows subsystem")
+	sys.exit("The app must use the Windows subsystem")
 CHECK
 done
 ls -la dist

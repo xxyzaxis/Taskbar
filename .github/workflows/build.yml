@@ -17,20 +17,20 @@ jobs:
           printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > zig && chmod +x zig
           ZIG="$PWD/zig" CPPWINRT="$PWD/winrt/clang64/include" ./build.sh
       - uses: actions/upload-artifact@v4
-        with: { name: Umbra, path: dist }
+        with: { name: Setup, path: dist }
   test:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, record]
+        script: [acceptance, record, soak, motion]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: Umbra, path: dist }
+        with: { name: Setup, path: dist }
       - shell: pwsh
         run: ./tests/${{ matrix.script }}.ps1
       - uses: actions/upload-artifact@v4

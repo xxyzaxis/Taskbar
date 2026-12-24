@@ -1,7 +1,7 @@
 #pragma once
 #include "Pch.h"
 
-namespace umbra
+namespace app
 {
 	enum class Host { Explorer, Start, Search, Other };
 
@@ -25,6 +25,8 @@ namespace umbra
 		FieldInput,
 		TaskbarIndicator,
 		TaskbarItem,
+		SearchBody,
+		WebContent,
 		ClockDate,
 		ClockTime,
 		Surface,
@@ -93,6 +95,7 @@ namespace umbra
 		void Dump(const wux::DependencyObject& root, const std::wstring& label);
 		void PlayOpen();
 		void Forget(IUnknown* registry, InstanceHandle handle);
+		wux::UIElement FindIcon(const wux::FrameworkElement& element, Role role) const;
 		bool IsMotion(int Settings::* toggle) const;
 		wuxm::Brush StartBrush() const;
 		std::wstring FormatDate() const;
@@ -112,6 +115,7 @@ namespace umbra
 		bool _is_applying = false;
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;
+		bool _is_web_revealed = false;
 		int _last_dump = 0;
 		size_t _prune_mark = 256;
 		Settings _baseline;
@@ -133,8 +137,9 @@ namespace umbra
 		};
 
 		void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed);
-		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, int delay, float speed);
-		void AttachImplicit(const wux::UIElement& element, float distance, int milliseconds, float speed);
+		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed);
+		void AttachImplicit(const wux::UIElement& element, int milliseconds, float speed);
+		void Reveal(const wux::UIElement& element, int milliseconds);
 		void DetachImplicit(const wux::UIElement& element);
 	}
 }

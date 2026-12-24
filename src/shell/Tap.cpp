@@ -1,7 +1,7 @@
 #include "Shell.h"
 #include <atomic>
 
-using namespace umbra;
+using namespace app;
 
 namespace
 {
@@ -99,7 +99,7 @@ namespace
 			std::wstring_view name = element.Name ? std::wstring_view(element.Name, SysStringLen(element.Name)) : std::wstring_view{};
 
 			bool is_plain = type.starts_with(L"Windows.UI.Xaml.") && name.empty();
-			if (is_plain && !type.ends_with(L"FlyoutPresenter") && !type.ends_with(L".Rectangle") && !type.ends_with(L".Border"))
+			if (is_plain && !type.ends_with(L"FlyoutPresenter") && !type.ends_with(L".GridViewItem") && !type.ends_with(L".Rectangle") && !type.ends_with(L".Border"))
 				return S_OK;
 
 			wf::IInspectable object;
@@ -185,6 +185,10 @@ namespace
 
 			HMODULE pinned = nullptr;
 			GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&is_started), &pinned);
+
+			auto settings = LoadSettings(SettingsPath());
+			if (CurrentHost() == Host::Search && settings.Enabled && IsDarkColor(settings.StartColor))
+				SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_BACKGROUND_COLOR", (L"0xFF" + settings.StartColor.substr(1)).c_str());
 
 			auto watcher = winrt::make_self<Watcher>();
 			watcher->Diagnostics = Value.as<IXamlDiagnostics>();

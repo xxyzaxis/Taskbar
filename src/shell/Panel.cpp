@@ -1,6 +1,6 @@
 #include "Panel.h"
 
-namespace umbra
+namespace app
 {
 	static wuxm::FontFamily TextFont()
 	{
@@ -61,7 +61,7 @@ namespace umbra
 
 		wuxc::Button entry{ nullptr };
 		for (const auto& child : strip.Children())
-			if (auto item = child.try_as<wuxc::Button>(); item && item.Name() == L"UmbraEntry")
+			if (auto item = child.try_as<wuxc::Button>(); item && item.Name() == L"StyleEntry")
 				entry = item;
 		if (entry)
 			_entry = winrt::make_weak(entry);
@@ -79,7 +79,7 @@ namespace umbra
 			return;
 
 		wuxc::Button button;
-		button.Name(L"UmbraEntry");
+		button.Name(L"StyleEntry");
 		button.Width(40);
 		button.Height(40);
 		button.Padding({});
@@ -87,9 +87,9 @@ namespace umbra
 		button.VerticalAlignment(wux::VerticalAlignment::Center);
 		button.Content(Glyph(L"\uE9E9", 16));
 		FlattenButton(button, _Ink(255).Color());
-		wux::Automation::AutomationProperties::SetName(button, L"Umbra settings");
-		wux::Automation::AutomationProperties::SetAutomationId(button, L"UmbraEntry");
-		wuxc::ToolTipService::SetToolTip(button, winrt::box_value(L"Umbra settings"));
+		wux::Automation::AutomationProperties::SetName(button, L"Taskbar and Start settings");
+		wux::Automation::AutomationProperties::SetAutomationId(button, L"StyleEntry");
+		wuxc::ToolTipService::SetToolTip(button, winrt::box_value(L"Taskbar and Start settings"));
 		button.Click(Guard([this](auto&&, auto&&) { Open(); }));
 		wuxc::Grid::SetColumnSpan(button, 16);
 		wuxc::Grid::SetRowSpan(button, 16);
@@ -126,10 +126,10 @@ namespace umbra
 	void Panel::_Build(const wuxc::Grid& host)
 	{
 		_root = wuxc::Grid();
-		_root.Name(L"UmbraPanel");
+		_root.Name(L"StylePanel");
 		_root.Visibility(wux::Visibility::Collapsed);
 		_root.CornerRadius({ 7, 7, 7, 7 });
-		wux::Automation::AutomationProperties::SetAutomationId(_root, L"UmbraPanel");
+		wux::Automation::AutomationProperties::SetAutomationId(_root, L"StylePanel");
 		wuxc::Grid::SetRowSpan(_root, 32);
 		wuxc::Grid::SetColumnSpan(_root, 32);
 		wuxc::Canvas::SetZIndex(_root, 1000);
@@ -238,11 +238,11 @@ namespace umbra
 			resources.Insert(winrt::box_value(name), wuxm::SolidColorBrush(accent));
 
 		for (uint32_t index = _root.Children().Size(); index-- > 0;)
-			if (auto item = _root.Children().GetAt(index).as<wux::FrameworkElement>(); item.Name() == L"UmbraHead")
+			if (auto item = _root.Children().GetAt(index).as<wux::FrameworkElement>(); item.Name() == L"StyleHead")
 				_root.Children().RemoveAt(index);
 
 		wuxc::StackPanel head;
-		head.Name(L"UmbraHead");
+		head.Name(L"StyleHead");
 		head.Orientation(wuxc::Orientation::Horizontal);
 		head.VerticalAlignment(wux::VerticalAlignment::Center);
 		head.Margin({ 24, 0, 0, 0 });
@@ -256,12 +256,12 @@ namespace umbra
 		back.Content(Glyph(L"\uE72B", 14));
 		FlattenButton(back, _Ink(255).Color());
 		wux::Automation::AutomationProperties::SetName(back, L"Back to Start");
-		wux::Automation::AutomationProperties::SetAutomationId(back, L"UmbraBack");
+		wux::Automation::AutomationProperties::SetAutomationId(back, L"StyleBack");
 		back.Click(Guard([this](auto&&, auto&&) { Close(true); }));
 		head.Children().Append(back);
 
 		wuxc::TextBlock title;
-		title.Text(L"Umbra");
+		title.Text(L"Settings");
 		title.FontFamily(wuxm::FontFamily(L"Segoe UI Variable Display, Segoe UI"));
 		title.FontSize(20);
 		title.FontWeight({ 600 });
@@ -294,7 +294,7 @@ namespace umbra
 			item.Content(label);
 			FlattenButton(item, _Ink(255).Color());
 			wux::Automation::AutomationProperties::SetName(item, names[index]);
-			wux::Automation::AutomationProperties::SetAutomationId(item, winrt::hstring(L"UmbraPage" + std::to_wstring(index)));
+			wux::Automation::AutomationProperties::SetAutomationId(item, winrt::hstring(L"StylePage" + std::to_wstring(index)));
 			item.Click(Guard([this, index](auto&&, auto&&) { Show(index); }));
 			_rail.Children().Append(item);
 		}
@@ -423,7 +423,7 @@ namespace umbra
 			_Section(L"Startup");
 			_Toggle(L"Start with Windows", &Settings::Startup);
 			_Section(L"Recovery");
-			_Action(L"Turn off Umbra", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });
+			_Action(L"Turn off customization", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });
 			_Action(L"Reset all settings", L"Returns every option here to its default", [this]
 			{
 				_Update([](Settings& next)
@@ -443,7 +443,7 @@ namespace umbra
 		_scroll.ChangeView(nullptr, wf::IReference<double>(offset), nullptr, true);
 
 		if (isChanged && _shell->IsMotion(&Settings::MotionSections))
-			motion::Enter(_body, { 0, 14.f * values.MotionIntensity / 100, 0 }, 1, 280, 0, values.MotionSpeed / 100.f);
+			motion::Enter(_body, { 0, 14.f * values.MotionIntensity / 100, 0 }, 1, 240, .4f, values.MotionSpeed / 100.f);
 	}
 
 	void Panel::_Preview()
