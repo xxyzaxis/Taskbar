@@ -33,14 +33,12 @@ function Series($name, $count = 8, $rest = 900) {
 Prepare-Desktop
 Key 0x5B; Start-Sleep 2; Key 0x1B; Start-Sleep 1
 Series 'stock'
-Series 'stock after idle' 1 20000
 "install $(App '--install --startup' $Exe)"; Start-Sleep 9; Click 200 700; Start-Sleep 2
 Series 'default'
-Series 'after idle' 1 20000
 [void](Shot 'before-place')
-foreach ($style in 0, 1, 6) { Setting 'open.style' $style; Series "style $style" 7 700 }
+foreach ($style in 0, 1, 2, 8) { Setting 'open.style' $style; Series "style $style" 7 700 }
 Setting 'open.style' 2; Setting 'clock.position' 1; Series 'centered clock' 7 700
 Key 0x5B; Start-Sleep 1; [void](Shot 'open-default'); Key 0x1B; Start-Sleep 1
-Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 290 } else { 360 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B
+Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 290 } else { 360 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B; Start-Sleep 1; Setting 'open.place' 0
 Get-Content "$Data\shell-1.log"
 exit 0
