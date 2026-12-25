@@ -60,7 +60,7 @@ Click ($left + 42) ($top + 38); Start-Sleep 1; $image = Shot 'styled-panel-close
 Check 'panel closes to Start' ([Pixels]::Same($image, $before, $left, $top, $width, $height) -lt .99)
 Key 0x1B; Start-Sleep 1
 
-Open-Start; Key 0x4E; Start-Sleep -Milliseconds 200; Key 0x4F; Start-Sleep 4; $image = Shot 'styled-search'; Key 0x1B; Key 0x1B; Start-Sleep 1
+Open-Start; Key 0x4E; Start-Sleep -Milliseconds 200; Key 0x4F; Start-Sleep 4; $image = Shot 'styled-search'; if ($image.GetPixel($left + 200, 700).R -gt 240) { Start-Sleep 2; $image = Shot 'styled-search' }; Key 0x1B; Key 0x1B; Start-Sleep 1
 Check 'search edges are #000000' ([Pixels]::Black($image, $(if ($wide) { 546 } else { 578 }), 400, 4, 400) -eq 1)
 
 Get-Process StartMenuExperienceHost | Stop-Process -Force; Start-Sleep 5

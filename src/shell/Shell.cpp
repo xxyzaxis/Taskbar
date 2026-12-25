@@ -682,6 +682,12 @@ namespace app
 			}));
 		}
 
+		if (item.Kind == Role::PowerButton)
+		{
+			_attach_attempts = 0;
+			SetTimer(_window, 7, 80, nullptr);
+		}
+
 		if (item.Kind == Role::PowerButton || item.Kind == Role::FieldText)
 		{
 			element.Loaded(Guard([this, key = item.Key](auto&&, auto&&)
