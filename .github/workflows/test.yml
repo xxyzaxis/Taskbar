@@ -5,8 +5,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
-        script: ["desktop.ps1"]
+        os: [windows-2025, windows-11-arm]
+        script: ["desktop.ps1", "scene-latency.ps1", "scene-latency-before.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

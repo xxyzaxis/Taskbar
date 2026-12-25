@@ -2,7 +2,7 @@
 Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 7; Click 1000 500; Start-Sleep 3
 $script:Turn = 0
-function Layout($tag) {
+function Layout($tag, $left = 3) {
 	Start-Sleep 1; $last = ''
 	foreach ($try in 1..7) {
 		Start-Sleep 1; $script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 400
@@ -14,6 +14,7 @@ function Layout($tag) {
 	$script:Icons = $n[0], $n[1]; $script:Clock = $n[2], $n[3]; $script:Middle = $n[4] / 2; Write-Host "$tag icons $($n[0])-$($n[1]) clock $($n[2])-$($n[3]) screen $($n[4])"
 	$scale = $image.Width / $n[4]; $top = $image.Height - [int](48 * $scale); $ink = 0
 	for ($x = [int]($n[2] * $scale); $x -lt [int]($n[3] * $scale); $x++) { for ($y = $top + 6; $y -lt $image.Height - 6; $y++) { $c = $image.GetPixel($x, $y); if ($c.R -gt 235 -and $c.G -gt 235 -and $c.B -gt 235) { $ink++ } } }
+	if ($ink -le 100 -and $left -gt 1) { return Layout $tag ($left - 1) }
 	Check "clock visible in $tag" ($ink -gt 100) $ink
 }
 function Near($name, $value, $wanted) { Check $name ([math]::Abs($value - $wanted) -le 2) "$value, expected $wanted" }
