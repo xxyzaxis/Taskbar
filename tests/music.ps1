@@ -6,13 +6,13 @@ $head = [Text.Encoding]::ASCII.GetBytes('RIFF') + [BitConverter]::GetBytes([int]
 [IO.File]::WriteAllBytes("$Out\tone.wav", $bytes)
 $cover = New-Object Drawing.Bitmap 256, 256; $pen = [Drawing.Graphics]::FromImage($cover); $pen.Clear([Drawing.Color]::FromArgb(230, 90, 60)); $pen.FillEllipse([Drawing.Brushes]::Gold, 60, 60, 136, 136); $cover.Save("$Out\cover.png")
 @'
-<title>start</title><audio id=a src=tone.wav loop autoplay></audio><script>
+<title>start</title><audio id=a loop autoplay></audio><script>
 let a = document.getElementById('a'), n = 1, m = navigator.mediaSession;
 function show() { m.metadata = new MediaMetadata({ title: 'Test Song ' + n, artist: 'Sample Artist', album: 'Album', artwork: [{ src: location.origin + '/cover.png', sizes: '256x256', type: 'image/png' }] }); mark(); }
 function mark() { document.title = 'song' + n + (a.paused ? ' paused' : ' playing') + ' at' + Math.floor(a.currentTime); }
 m.setActionHandler('nexttrack', () => { n++; show(); }); m.setActionHandler('previoustrack', () => { n--; show(); });
 m.setActionHandler('play', () => a.play()); m.setActionHandler('pause', () => a.pause()); m.setActionHandler('seekto', d => { a.currentTime = d.seekTime; });
-a.onplay = a.onpause = mark; setInterval(mark, 300); show();
+fetch('tone.wav').then(r => r.blob()).then(b => { a.src = URL.createObjectURL(b); a.play(); }); a.onplay = a.onpause = mark; setInterval(mark, 300); show();
 </script>
 '@ | Set-Content $page
 Prepare-Desktop
