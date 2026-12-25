@@ -20,13 +20,13 @@ Same 'scroll does nothing by default' (Wheel $empty 2) ''
 Setting 'scroll.empty' 1; Same 'scroll up raises volume' (Wheel $empty 2) '175,175'; Same 'scroll down lowers volume' (Wheel $empty -2) '174,174'
 Setting 'scroll.volumestep' 6; Same 'volume step' (Wheel $empty 1) '175,175,175'; Setting 'scroll.volumestep' 2
 Same 'icons are separate' (Wheel $icon 1) ''
-Setting 'scroll.icons' 3; Same 'scroll over icons switches windows' (Wheel $icon -1) '164,27'.Replace('164', '18')
-Setting 'scroll.tray' 2; Same 'scroll over tray switches desktops' (Wheel $tray -1) '91,17,39'
-Setting 'click.double' 2; Click $empty 1056; Start-Sleep -Milliseconds 60; Click $empty 1056; Start-Sleep 1; Same 'double-click opens Task Manager' ([Keys]::Take()) '17,16,27'
+Setting 'scroll.icons' 3; Same 'scroll over icons switches windows' (Wheel $icon -1) '164,27'
+Setting 'scroll.tray' 2; Same 'scroll over tray switches desktops' (Wheel $tray -1) '91,162,39'
+Setting 'click.double' 2; Click $empty 1056; Start-Sleep -Milliseconds 60; Click $empty 1056; Start-Sleep 1; Same 'double-click opens Task Manager' ([Keys]::Take()) '162,160,27'
 Setting 'click.middle' 1; Move-To $empty 1056; Start-Sleep -Milliseconds 700; [Native]::mouse_event(32, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Native]::mouse_event(64, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Same 'middle-click shows desktop' ([Keys]::Take()) '91,68'
 [Keys]::Block = $false
-Setting 'taskbar.iconsize' 30; Start-Sleep 1; [void](Shot 'icons30'); Setting 'taskbar.iconsize' 18; Start-Sleep 1; [void](Shot 'icons18'); Setting 'taskbar.iconsize' 0
-Setting 'dock.enabled' 1; foreach ($x in 1000..1072) { if ($x % 4 -eq 0) { Move-To $x 1056; Start-Sleep -Milliseconds 15 } }; Start-Sleep 1; [void](Shot 'dock'); Move-To 1000 500; Start-Sleep 1; [void](Shot 'dock-left'); Setting 'dock.enabled' 0
+Setting 'taskbar.iconsize' 30; Start-Sleep 1; [void](Shot 'icons30'); Setting 'taskbar.iconsize' 18; Start-Sleep 1; [void](Shot 'icons18'); Setting 'taskbar.iconsize' 0; Move-To 1000 500; Start-Sleep 2; $plain = Shot 'dock-before'
+Setting 'dock.enabled' 1; foreach ($x in 1000..1072) { if ($x % 4 -eq 0) { Move-To $x 1056; Start-Sleep -Milliseconds 15 } }; Start-Sleep 1; $grown = Shot 'dock'; Move-To 1000 500; Start-Sleep 1; $left = Shot 'dock-left'; function Changed($a, $b) { $n = 0; foreach ($x in 0..44) { foreach ($y in 0..9) { if ([math]::Abs($a.GetPixel(960 + $x * 4, 1034 + $y * 4).G - $b.GetPixel(960 + $x * 4, 1034 + $y * 4).G) -gt 25) { $n++ } } }; $n }; Check 'dock effect grows icons' ((Changed $plain $grown) -gt 25) (Changed $plain $grown); Check 'dock effect resets' ((Changed $plain $left) -lt 6) (Changed $plain $left); Setting 'dock.enabled' 0
 Setting 'tray.chevron' 0; Setting 'tray.bell' 0; Setting 'native.seconds' 1; Setting 'native.combine' 2; Setting 'native.endtask' 1; Start-Sleep 5; [void](Shot 'native')
 $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 Check 'seconds set' ((Get-ItemProperty $advanced).ShowSecondsInSystemClock -eq 1); Check 'end task set' ((Get-ItemProperty "$advanced\TaskbarDeveloperSettings").TaskbarEndTask -eq 1)
