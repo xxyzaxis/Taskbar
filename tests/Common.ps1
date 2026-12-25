@@ -117,14 +117,12 @@ function Click-Element($id, $property = 'AutomationIdProperty') {
 function Own-Crashes {
 	$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart')
 	if (-not $events) { return }
-	Start-Sleep 5
-	$reports = @(Get-ChildItem 'C:\ProgramData\Microsoft\Windows\WER', "$env:LOCALAPPDATA\Microsoft\Windows\WER" -Recurse -Filter Report.wer -EA SilentlyContinue | % { Get-Content $_.FullName -Raw })
+	$log = Get-Content "$Data\host.log" -EA SilentlyContinue
 	foreach ($event in $events) {
 		$text = $event.Message -replace '\s+', ' '
-		$name = if ($text -match 'application name: ([^,]+)') { $Matches[1] }
-		$own = @($reports | ? { $_ -match [regex]::Escape($name) })
-		$isForeign = $own.Count -gt 0 -and -not ($own -match 'style-[0-9a-f]+\.dll')
-		Write-Host "CRASH module inside: $(if ($own.Count -eq 0) { 'unknown' } else { -not $isForeign }) $text"
+		$id = if ($text -match 'process id: 0x([0-9A-Fa-f]+)') { [Convert]::ToInt32($Matches[1], 16) }
+		$isForeign = $id -and $log -and -not ($log -match "inject $id status 0 ") -and ($log -match "inject $id status -")
+		Write-Host "CRASH process $id, module was loaded: $(-not $isForeign) $text"
 		if (-not $isForeign) { $text }
 	}
 }

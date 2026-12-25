@@ -3,8 +3,13 @@ Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 7; Click 1000 500; Start-Sleep 3
 $script:Turn = 0
 function Layout($tag) {
-	Start-Sleep 2; $script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 500
-	$line = Get-Content "$Data\shell-0.log" | Select-String 'icons (-?\d+) (-?\d+) clock (-?\d+) (-?\d+) screen (\d+)' | Select-Object -Last 1
+	Start-Sleep 1; $last = ''
+	foreach ($try in 1..7) {
+		Start-Sleep 1; $script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 400
+		$line = Get-Content "$Data\shell-0.log" | Select-String 'icons (-?\d+) (-?\d+) clock (-?\d+) (-?\d+) screen (\d+)' | Select-Object -Last 1
+		if ($line.Matches[0].Value -eq $last) { break }
+		$last = $line.Matches[0].Value
+	}
 	$n = $line.Matches[0].Groups[1..5] | % { [int]$_.Value }; [void](Shot $tag)
 	$script:Icons = $n[0], $n[1]; $script:Clock = $n[2], $n[3]; $script:Middle = $n[4] / 2; Write-Host "$tag icons $($n[0])-$($n[1]) clock $($n[2])-$($n[3]) screen $($n[4])"
 }

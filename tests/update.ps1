@@ -14,6 +14,7 @@ function Bump($name) { $value = [int]((((Get-Content $Ini) -match "^update.$name
 Prepare-Desktop
 $original = Get-Content "$site\manifest.ini" -Raw
 Check 'old version installs' ((App '--install --startup' "$PWD\dist\test\Setup-$arch.exe") -eq 0); Start-Sleep 7; Click 1000 500; Start-Sleep 3
+Setting 'update.auto' 0
 Check 'old version recorded' ((Get-ItemProperty $key).DisplayVersion -eq '0.0.1')
 Bump check; Check 'offline check fails safely' ((Wait-State 'failed') -eq 'failed') (State)
 Serve
