@@ -122,6 +122,11 @@ namespace app
 		void _Listen(const wux::FrameworkElement& strip);
 		void _Magnify(const wux::FrameworkElement& strip, double x);
 		void _Recheck();
+		void _WriteReport();
+		std::wstring _report;
+#ifdef TEST_TRAY_INSIDE
+		void _MoveTrayInside();
+#endif
 		void _AttachMedia();
 		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);

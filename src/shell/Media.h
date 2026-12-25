@@ -19,6 +19,7 @@ namespace app
 		void Place(double first, double last, double clockLeft, double clockRight);
 		void Tick();
 		void CommitSeek();
+		std::wstring Describe() const;
 
 	private:
 		struct Face
@@ -40,6 +41,7 @@ namespace app
 		winrt::fire_and_forget _Seek(int64_t position);
 		void _Command(int kind);
 		void _Show();
+		bool _IsShown() const;
 		void _Open(const wux::FrameworkElement& target);
 		void _Paint(Face& face);
 		wuxc::Button _Button(const wchar_t* glyph, const wchar_t* name, double size, int kind);

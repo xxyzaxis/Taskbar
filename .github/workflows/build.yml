@@ -24,6 +24,7 @@ jobs:
           printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > zig && chmod +x zig
           export ZIG="$PWD/zig" CPPWINRT="$PWD/winrt/clang64/include"
           VERSION="${{ steps.version.outputs.version }}" ./build.sh
+          WORK=build/inside FLAGS=-DTEST_TRAY_INSIDE OUT=dist/inside ./build.sh
           TEST_VERSION=0.0.1 TEST_PORT=8123 OUT=dist/test ./build.sh
           TEST_VERSION=0.0.1 OUT=dist/live ./build.sh
           ./publish.sh dist dist/site "${{ steps.version.outputs.version }}"
@@ -35,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, update, center, menus, features, music, restart, soak, motion, latency]
+        script: [acceptance, update, center, menus, features, music, center-inside, music-inside, features-inside, restart, soak, motion, latency]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

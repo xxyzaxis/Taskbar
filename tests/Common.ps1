@@ -91,7 +91,7 @@ function App([string]$arguments, $exe = "$Base\TaskbarStart.exe") {
 	if (-not $process.WaitForExit(60000)) { $process.Kill(); return -1 }
 	$process.ExitCode
 }
-$Exe = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { "$PWD\dist\Setup-arm64.exe" } else { "$PWD\dist\Setup-x64.exe" }
+$Exe = "$PWD\dist\$(if ($env:BUILD) { "$env:BUILD\" })Setup-$(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }).exe"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Find-Element($id, $property = 'AutomationIdProperty', $wait = 4) {
 	$until = (Get-Date).AddSeconds($wait)

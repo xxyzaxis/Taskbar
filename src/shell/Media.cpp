@@ -288,9 +288,22 @@ namespace app
 		face.Toggle.Foreground(_Ink(255));
 	}
 
+	bool Media::_IsShown() const
+	{
+		return _shell->Values.Enabled && _shell->Values.MediaWidget && _session && (_is_playing || !_shell->Values.MediaHidePaused);
+	}
+
+	std::wstring Media::Describe() const
+	{
+		std::wstring text = L"player " + std::to_wstring(int(bool(_session))) + L" playing " + std::to_wstring(int(_is_playing)) + L" faces " + std::to_wstring(_faces.size());
+		for (const auto& face : _faces)
+			text += L" [" + std::to_wstring(int(face.Body.Visibility() == wux::Visibility::Visible)) + L" x " + std::to_wstring(int(face.Body.Margin().Left)) + L" w " + std::to_wstring(int(face.Body.ActualWidth())) + L"]";
+		return text;
+	}
+
 	void Media::_Show()
 	{
-		bool isActive = _shell->Values.Enabled && _shell->Values.MediaWidget && _session && (_is_playing || !_shell->Values.MediaHidePaused);
+		bool isActive = _IsShown();
 		for (auto& face : _faces)
 		{
 			if (isActive)
@@ -347,6 +360,8 @@ namespace app
 				continue;
 			}
 
+			if (_IsShown())
+				face.Body.Visibility(wux::Visibility::Visible);
 			bool hasText = width >= (values.MediaButtons ? 170 : 90);
 			face.Text.Visibility(hasText ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 			if (std::abs(face.Body.Width() - width) > .5 || std::isnan(face.Body.Width()))

@@ -586,6 +586,20 @@ namespace app
 				_Section(L"Speed");
 				_Action((L"Start opened in " + std::to_wstring(_shell->OpenDelay) + L" ms").c_str(), L"Time from your last key press or click until Windows showed the menu", [] {});
 			}
+			_Section(L"Help");
+			_Action(_is_copied ? L"Copied" : L"Copy taskbar report", _is_copied ? L"Paste it wherever you report the problem" : L"Windows version and taskbar positions only. Nothing is sent.", [this]
+			{
+				std::string text;
+				if (!ReadAll(RootFolder() + L"\\data\\layout.txt", text))
+					return;
+				winrt::Windows::ApplicationModel::DataTransfer::DataPackage package;
+				package.SetText(winrt::hstring(Widen(text)));
+				winrt::Windows::ApplicationModel::DataTransfer::Clipboard::SetContent(package);
+				winrt::Windows::ApplicationModel::DataTransfer::Clipboard::Flush();
+				_is_copied = true;
+				Show(_page);
+				_is_copied = false;
+			});
 			_Section(L"Recovery");
 			_Action(L"Turn off customization", L"Ctrl+Alt+Shift+U turns it back on", [this] { _Update([](Settings& next) { next.Enabled = 0; }); });
 			_Action(L"Reset all settings", L"Returns every option here to its default", [this]

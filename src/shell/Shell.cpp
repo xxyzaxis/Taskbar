@@ -287,8 +287,19 @@ namespace app
 			else if (message == WM_TIMER && (first == 5 || first == 6))
 			{
 				KillTimer(window, first);
+				if (first == 6)
+					shell->_AttachMedia();
 				shell->_CenterClocks();
+				if (first == 6)
+					shell->_WriteReport();
 			}
+#ifdef TEST_TRAY_INSIDE
+			else if (message == WM_TIMER && first == 12)
+			{
+				KillTimer(window, 12);
+				shell->_MoveTrayInside();
+			}
+#endif
 			else if (message == WM_TIMER && first == 8)
 			{
 				POINT point{};
@@ -941,7 +952,7 @@ namespace app
 
 		case Role::TaskbarTray:
 			_AttachMedia();
-			choose(Values.TaskbarEdgeRight > 0, wux::FrameworkElement::MarginProperty(), [&] { return winrt::box_value(wux::Thickness{ 0, 0, double(Values.TaskbarEdgeRight), 0 }); });
+			choose(Values.TaskbarEdgeRight > 0 && !FindParent(element, L"Microsoft.UI.Xaml.Controls.ItemsRepeater"), wux::FrameworkElement::MarginProperty(), [&] { return winrt::box_value(wux::Thickness{ 0, 0, double(Values.TaskbarEdgeRight), 0 }); });
 			_Recheck();
 			break;
 
@@ -1096,7 +1107,7 @@ namespace app
 
 	bool Shell::IsArranged() const
 	{
-		return Values.MediaWidget || Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft;
+		return Values.MediaWidget || Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft || Values.TaskbarEdgeRight;
 	}
 
 	void Shell::_Listen(const wux::FrameworkElement& strip)
@@ -1226,7 +1237,12 @@ namespace app
 			auto strip = item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr;
 			auto frame = strip ? FindParent(strip, L"Taskbar.TaskbarFrame").try_as<wux::FrameworkElement>() : nullptr;
 			auto parent = frame ? wuxm::VisualTreeHelper::GetParent(frame) : nullptr;
+#ifdef TEST_TRAY_INSIDE
+			parent = nullptr;
+#endif
 			auto root = parent ? parent.try_as<wuxc::Grid>() : nullptr;
+			for (auto node = strip ? wuxm::VisualTreeHelper::GetParent(strip) : nullptr; node && !root; node = wuxm::VisualTreeHelper::GetParent(node))
+				root = node.try_as<wuxc::Grid>();
 			if (!root)
 				continue;
 
@@ -1237,8 +1253,65 @@ namespace app
 		_media->Apply();
 	}
 
+#ifdef TEST_TRAY_INSIDE
+	void Shell::_MoveTrayInside()
+	{
+		auto items = _tracked;
+		for (const auto& item : items)
+		{
+			auto strip = item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr;
+			for (const auto& other : items)
+			{
+				auto tray = strip && other.Kind == Role::TaskbarTray ? other.Element.get() : nullptr;
+				auto host = tray ? wuxm::VisualTreeHelper::GetParent(tray).try_as<wuxc::Grid>() : nullptr;
+				uint32_t index = 0;
+				if (!host || FindTop(tray) != FindTop(strip) || !host.Children().IndexOf(tray, index))
+					continue;
+
+				wuxc::ContentControl slot{ nullptr };
+				if (auto provider = wux::Application::Current().try_as<wux::Markup::IXamlMetadataProvider>())
+					if (auto type = provider.GetXamlType(L"Taskbar.TaskbarExtensionElement"))
+						slot = type.ActivateInstance().try_as<wuxc::ContentControl>();
+				if (!slot)
+					slot = wuxc::ContentControl();
+
+				host.Children().RemoveAt(index);
+				slot.Height(strip.ActualHeight());
+				slot.Content(tray);
+				strip.as<wuxc::Panel>().Children().Append(slot);
+				slot.HorizontalAlignment(wux::HorizontalAlignment::Left);
+				slot.VerticalAlignment(wux::VerticalAlignment::Top);
+				strip.LayoutUpdated([strip, tray, slot, count = 0](auto&&, auto&&) mutable
+				{
+					auto panel = wuxm::VisualTreeHelper::GetChildrenCount(tray) ? wuxm::VisualTreeHelper::GetChild(tray, 0) : nullptr;
+					int total = panel ? wuxm::VisualTreeHelper::GetChildrenCount(panel) : 0;
+					auto end = total ? wuxm::VisualTreeHelper::GetChild(panel, total - 1).try_as<wux::FrameworkElement>() : nullptr;
+					if (!end)
+						return;
+
+					double width = end.ActualOffset().x + end.ActualWidth();
+					auto offset = slot.ActualOffset();
+					auto margin = slot.Margin();
+					double left = margin.Left + strip.ActualWidth() - width - offset.x;
+					double top = margin.Top - offset.y;
+					if (count++ < 6)
+						Log(L"slot " + std::to_wstring(offset.x) + L" width " + std::to_wstring(width) + L" tray " + std::to_wstring(tray.ActualWidth()) + L" margin " + std::to_wstring(margin.Left));
+					if (width < 1 || (std::abs(left - margin.Left) < .5 && std::abs(top - margin.Top) < .5 && std::abs(slot.Width() - width) < .5))
+						return;
+					slot.Width(width);
+					slot.Margin({ left, top, -left - width, -top - 48 });
+				});
+				Log(L"tray moved inside as " + std::wstring(winrt::get_class_name(slot)));
+			}
+		}
+	}
+#endif
+
 	void Shell::_Recheck()
 	{
+#ifdef TEST_TRAY_INSIDE
+		SetTimer(_window, 12, 1200, nullptr);
+#endif
 		SetTimer(_window, 5, 150, nullptr);
 		SetTimer(_window, 6, 900, nullptr);
 	}
@@ -1265,6 +1338,16 @@ namespace app
 		if (!strip)
 			return;
 
+		wux::FrameworkElement tray{ nullptr };
+		wux::DependencyObject slot{ nullptr };
+		for (wux::DependencyObject node = button; node; node = wuxm::VisualTreeHelper::GetParent(node))
+		{
+			if (winrt::get_class_name(node) == L"SystemTray.SystemTrayFrame")
+				tray = node.try_as<wux::FrameworkElement>();
+			if (wuxm::VisualTreeHelper::GetParent(node) == strip)
+				slot = node;
+		}
+
 		wux::DependencyObject cell = time;
 		for (auto parent = wuxm::VisualTreeHelper::GetParent(cell); parent && !parent.try_as<wuxc::ItemsPresenter>(); parent = wuxm::VisualTreeHelper::GetParent(parent))
 		{
@@ -1289,12 +1372,20 @@ namespace app
 		bool isBeside = Values.Enabled && Values.ClockPosition;
 		if (!isBeside)
 			Unset(button, wux::UIElement::RenderTransformProperty());
-		if (!Values.Enabled || !IsArranged())
-			return Unset(strip, wux::FrameworkElement::MarginProperty());
 
 		double width = button.ActualWidth();
 		double space = root.as<wux::FrameworkElement>().ActualWidth();
-		if (width < 1 || strip.ActualWidth() < 1 || space < 1)
+		if (!Values.Enabled || !IsArranged() || root.as<wux::FrameworkElement>().ActualHeight() > space)
+		{
+			Unset(strip, wux::FrameworkElement::MarginProperty());
+			Unset(button, wux::UIElement::RenderTransformProperty());
+			if (tray)
+				Unset(tray, wux::UIElement::RenderTransformProperty());
+			if (_media)
+				_media->Place(0, 0, -1, -1);
+			return;
+		}
+		if (strip.ActualWidth() < 1 || space < 1)
 			return;
 
 		double first = 1e9;
@@ -1303,7 +1394,7 @@ namespace app
 		for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
 		{
 			auto item = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
-			if (!item || item.Visibility() == wux::Visibility::Collapsed || item.ActualWidth() < 1 || winrt::get_class_name(item) == L"Taskbar.AugmentedEntryPointButton")
+			if (!item || item == slot || item.Visibility() == wux::Visibility::Collapsed || item.ActualWidth() < 1 || winrt::get_class_name(item) == L"Taskbar.AugmentedEntryPointButton")
 				continue;
 
 			double place = item.ActualOffset().x;
@@ -1316,11 +1407,16 @@ namespace app
 			return;
 
 		auto stack = wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>();
-		if (!stack || stack.ActualWidth() < 1)
+		bool isReady = stack && stack.ActualWidth() >= 1 && width >= 1;
+		if (isBeside && !isReady)
+		{
+			if (_media)
+				_media->Place(first, last, -1, -1);
 			return;
+		}
 
-		double inset = stack.TransformToVisual(button).TransformPoint({ 0, 0 }).X;
-		double content = isBeside && Values.ClockBell ? width - inset : stack.ActualWidth();
+		double inset = isReady ? stack.TransformToVisual(button).TransformPoint({ 0, 0 }).X : 0;
+		double content = !isReady ? 0 : isBeside && Values.ClockBell ? width - inset : stack.ActualWidth();
 		double gap = 8 + Values.ClockOffsetX;
 		double block = isBeside ? content + gap : 0;
 		double side = Values.ClockSide ? -1 : 1;
@@ -1354,8 +1450,25 @@ namespace app
 			Set(strip, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ left, 0, right, 0 }));
 			_Recheck();
 		}
+
+		double back = right - Values.TaskbarEdgeRight;
+		if (tray && slot && std::abs(back) > .5)
+		{
+			auto placed = tray.RenderTransform().try_as<wuxm::TranslateTransform>();
+			if (!placed || std::abs(placed.X() - back) > .5)
+			{
+				wuxm::TranslateTransform move;
+				move.X(back);
+				Set(tray, wux::UIElement::RenderTransformProperty(), move);
+				_Recheck();
+			}
+		}
+		else if (tray)
+			Unset(tray, wux::UIElement::RenderTransformProperty());
+
 		if (!isBeside)
 		{
+			_arrangement = L"icons " + std::to_wstring(int(first)) + L" " + std::to_wstring(int(last)) + L" screen " + std::to_wstring(int(space));
 			if (_media)
 				_media->Place(first, last, -1, -1);
 			return;
@@ -1564,6 +1677,56 @@ namespace app
 		Set(element, wux::UIElement::RenderTransformProperty(), moved);
 	}
 
+
+	void Shell::_WriteReport()
+	{
+		if (CurrentHost() != Host::Explorer)
+			return;
+
+		auto read = [](const wchar_t* name)
+		{
+			wchar_t text[64]{};
+			DWORD number = 0;
+			DWORD type = 0;
+			DWORD size = sizeof(text);
+			const wchar_t* folder = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+			if (RegGetValueW(HKEY_LOCAL_MACHINE, folder, name, RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS)
+				return std::wstring(text);
+			size = sizeof(number);
+			RegGetValueW(HKEY_LOCAL_MACHINE, folder, name, RRF_RT_REG_DWORD, &type, &number, &size);
+			return std::to_wstring(number);
+		};
+		auto measure = [](const wux::FrameworkElement& element)
+		{
+			auto offset = element.ActualOffset();
+			return std::wstring(winrt::get_class_name(element)) + L" x " + std::to_wstring(int(offset.x)) + L" w " + std::to_wstring(int(element.ActualWidth())) + L" h " + std::to_wstring(int(element.ActualHeight()));
+		};
+
+		std::wstring text = L"Windows " + read(L"DisplayVersion") + L" " + read(L"CurrentBuild") + L"." + read(L"UBR") + L" monitors " + std::to_wstring(GetSystemMetrics(SM_CMONITORS)) + L"\r\n";
+		text += L"clock " + std::to_wstring(Values.ClockPosition) + L" widget " + std::to_wstring(Values.MediaWidget) + L" place " + std::to_wstring(Values.MediaPlace) + (_media ? L" " + _media->Describe() : L"") + L"\r\n" + _arrangement + L"\r\n";
+
+		auto items = _tracked;
+		for (const auto& item : items)
+		{
+			auto element = item.Element.get();
+			if (!element || (item.Kind != Role::TaskbarStrip && item.Kind != Role::TaskbarTray))
+				continue;
+
+			text += item.Kind == Role::TaskbarStrip ? L"row\r\n" : L"tray\r\n";
+			for (wux::DependencyObject node = element; node; node = wuxm::VisualTreeHelper::GetParent(node))
+				if (auto part = node.try_as<wux::FrameworkElement>())
+					text += L"  in " + measure(part) + L"\r\n";
+			auto inner = item.Kind == Role::TaskbarTray && wuxm::VisualTreeHelper::GetChildrenCount(element) ? wuxm::VisualTreeHelper::GetChild(element, 0) : element;
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(inner); index++)
+				if (auto part = wuxm::VisualTreeHelper::GetChild(inner, index).try_as<wux::FrameworkElement>())
+					text += L"  has " + measure(part) + L"\r\n";
+		}
+
+		if (text == _report)
+			return;
+		_report = text;
+		WriteAll(RootFolder() + L"\\data\\layout.txt", Narrow(text));
+	}
 
 	void Shell::_DumpAll()
 	{

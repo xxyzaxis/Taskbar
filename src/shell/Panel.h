@@ -34,6 +34,7 @@ namespace app
 
 		Shell* _shell;
 		int _page = 0;
+		bool _is_copied = false;
 		bool _is_open = false;
 		winrt::weak_ref<wuxc::Button> _entry;
 		winrt::weak_ref<wuxc::Button> _update;

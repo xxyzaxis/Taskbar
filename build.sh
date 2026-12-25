@@ -11,13 +11,14 @@ if [ -n "${TEST_VERSION:-}" ]; then
 	[ -z "${TEST_PORT:-}" ] || { secure=0; host=127.0.0.1; port="$TEST_PORT"; path=/; }
 fi
 target="${OUT:-dist}"
-mkdir -p build "$target"
+work="${WORK:-build}"
+mkdir -p "$work" "$target"
 
 for arch in ${ARCHS:-x86_64 aarch64}; do
 	label=$([ "$arch" = x86_64 ] && echo x64 || echo arm64)
-	out="build/$label"
+	out="$work/$label"
 	mkdir -p "$out"
-	flags=(-target "$arch-windows-gnu" -std=c++20 -O2 -DUNICODE -D_UNICODE -DNDEBUG -DWINRT_LEAN_AND_MEAN -Wno-deprecated-declarations -Wno-ignored-attributes)
+	flags=(-target "$arch-windows-gnu" -std=c++20 -O2 -DUNICODE -D_UNICODE -DNDEBUG -DWINRT_LEAN_AND_MEAN -Wno-deprecated-declarations -Wno-ignored-attributes ${FLAGS:-})
 
 	for unit in Tap Shell Motion Panel Media; do
 		[ -f "src/shell/$unit.cpp" ] || continue
