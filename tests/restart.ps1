@@ -8,7 +8,7 @@ $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $gear = if ($wide) { 1260, 987 
 foreach ($round in 1..$Rounds) {
 	Get-Process StartMenuExperienceHost -EA SilentlyContinue | % { [void][Native]::TerminateProcess([Native]::OpenProcess(1, $false, $_.Id), 0) }
 	Start-Sleep -Milliseconds ($Wait + 90 * ($round % 9)); Key 0x5B; Start-Sleep -Milliseconds 1900
-	$image = Shot ''; $ink = 0; foreach ($x in -8..8) { foreach ($y in -7..7) { if ($image.GetPixel($gear[0] + $x, $gear[1] + $y).R -gt 120) { $ink++ } } }
+	if ((Foreground) -notmatch 'Start|Search') { continue }; $image = Shot ''; $ink = 0; foreach ($x in -8..8) { foreach ($y in -7..7) { if ($image.GetPixel($gear[0] + $x, $gear[1] + $y).R -gt 120) { $ink++ } } }
 	if (-not $Stock -and $ink -lt 12) { $missing++; if ($missing -le 3) { [void](Shot "missing-$round") } }
 	Key 0x1B; Start-Sleep -Milliseconds 300
 }
