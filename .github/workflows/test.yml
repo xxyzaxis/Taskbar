@@ -5,8 +5,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        script: ["menus.ps1", "center.ps1"]
+        os: [windows-11-arm]
+        include: [{ os: windows-11-arm, script: center.ps1 }, { os: windows-2025, script: center.ps1 }, { os: windows-2025, script: menus.ps1 }]
+        script: ["debug.ps1 -Power", "debug.ps1 -Stock", "debug.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
