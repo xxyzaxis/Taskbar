@@ -1,3 +1,4 @@
+param([switch]$Again)
 . ./tests/Common.ps1
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Places {
@@ -29,7 +30,7 @@ $rest = Places; [void](Shot 'reached'); Check 'icons rest without overlapping' (
 $target = $rest['Test charmap']; $x = [int]($target[0] + $target[2] / 2); $y = $target[1] + 22; Move-To $x $y; Start-Sleep -Milliseconds 200; Click $x $y; Start-Sleep -Milliseconds 60; Click $x $y; Start-Sleep 3
 Check 'double-click opens the icon' ([bool](Get-Process charmap -EA SilentlyContinue)); [void](Shot 'opened')
 $id = (Scene).ProcessId; $cost = (Get-Process -Id $id).TotalProcessorTime.TotalMilliseconds; Move-To 1900 14; $one = Shot 'unfocused'; Start-Sleep 4; $two = Shot 'unfocused-2'; $used = (Get-Process -Id $id).TotalProcessorTime.TotalMilliseconds - $cost; Check 'stops when the desktop loses focus' ($used -lt 40 -and (Differ $one $two) -lt 90) "$used ms, $(Differ $one $two) changed"
-Get-Process charmap -EA SilentlyContinue | Stop-Process; Start-Sleep 1; Spare; Start-Sleep -Milliseconds 400; $rest = Places; $target = $rest['Test notepad']; $x = [int]($target[0] + $target[2] / 2); $y = $target[1] + 22
+Get-Process charmap -EA SilentlyContinue | Stop-Process; Start-Sleep 1; Spare; foreach ($x in 0..12) { Move-To (700 + $x * 40) 540; Start-Sleep -Milliseconds 20 }; Start-Sleep -Milliseconds 700; $rest = Places; $target = $rest['Test notepad']; $x = [int]($target[0] + $target[2] / 2); $y = $target[1] + 22
 Move-To $x $y; Start-Sleep -Milliseconds 400; [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; foreach ($s in 1..20) { Move-To ([int]($x + (1700 - $x) * $s / 20)) ([int]($y + (800 - $y) * $s / 20)); Start-Sleep -Milliseconds 20 }; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $held = (Places)['Test notepad']; Spare; Start-Sleep 5; [void](Shot 'pinned'); $still = (Places)['Test notepad']; Check 'dragged icon stays where it was put' ([math]::Abs($held[0] - 1660) -lt 90 -and [math]::Abs($still[0] - $held[0]) -le 2 -and [math]::Abs($still[1] - $held[1]) -le 2) "$held then $still"
 Add-Type @'
@@ -39,7 +40,7 @@ public static class Look { [StructLayout(LayoutKind.Sequential)] public struct R
 public static bool Menu() { bool found = false; EnumWindows((w, d) => { R r; if (IsWindowVisible(w) && GetWindowRect(w, out r) && r.r - r.l > 60 && r.b - r.t > 60) { var s = new StringBuilder(80); GetClassNameW(w, s, 80); if (s.ToString() == "#32768" || s.ToString().Contains("PopupWindowSiteBridge")) found = true; } return true; }, IntPtr.Zero); return found; } }
 '@
 function Spins($name) { $one = Shot $name; Start-Sleep -Milliseconds 800; $two = Shot ''; Differ $one $two }
-Click 1000 14 -Right; $until = (Get-Date).AddSeconds(6); while (-not [Look]::Menu() -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 600; [void](Shot 'menu'); Check 'right-click while spinning opens the menu' ([Look]::Menu())
+Click 1000 14 -Right; $until = (Get-Date).AddSeconds(6); while (-not [Look]::Menu() -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 600; [void](Shot 'menu'); Check 'right-click while spinning opens the menu' ([Look]::Menu()); $now = Places; Check 'icons stay in the scene' (@($now.Values | ? { $_[0] -lt 330 -and $_[1] -lt 420 }).Count -lt 6) @($now.Values | ? { $_[0] -lt 330 -and $_[1] -lt 420 }).Count
 Start-Sleep 3; Check 'menu stays open' ([Look]::Menu()); Key 0x1B; Start-Sleep 5; $n = Spins 'after-menu'; Check 'spins again after a menu' ($n -gt 40) $n
 Click 1700 300; Start-Sleep -Milliseconds 80; Click 1700 300; Start-Sleep 1; $n = Spins 'after-click'; Check 'keeps spinning after clicking empty space' ($n -gt 40) $n
 foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 2; $n = Spins $pair[1]; Check "$($pair[1]) spins" ($n -gt 20) $n }
