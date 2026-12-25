@@ -42,7 +42,7 @@ Click ([int](Middle $now.start)) $bar; Start-Sleep 2; Check 'moved Start still o
 Click ([int](Middle $now.clock)) $bar; Start-Sleep 2; [void](Shot 'clock-open'); Check 'moved clock still opens' ((Foreground) -match 'ShellExperienceHost|ShellHost|explorer') (Foreground); Key 0x1B; Start-Sleep 1
 Get-Process explorer | Stop-Process -Force; Start-Sleep 11; $again = Blocks; [void](Shot 'restarted'); Close-To 'positions survive a restart' $again.tray[0] $now.tray[0]; Close-To 'clock survives a restart' $again.clock[0] $now.clock[0]
 Edit; [void](Press 'Reset'); Key 0x1B; Start-Sleep 1; $now = Blocks; Check 'Esc closes it' ($now.edit[0] -eq 0) $now.Raw
-Close-To 'reset restores Start' $now.start[0] $again.start[0] 200; Close-To 'reset restores tray' ($now.tray[0] + $now.tray[1]) 1920 60
+$sum = 0; foreach ($name in 'start','search','taskview','widgets','apps','clock','tray','media','monitor') { $sum += Saved "layout.$name" }; Check 'reset clears every position' ($sum -eq 0 -and $now.Raw -notmatch 'tray') $now.Raw; [void](Shot 'reset')
 Setting 'monitor.enabled' 1; Start-Sleep 3; $now = Blocks; Check 'monitor sits beside tray' ($now.monitor[0] -gt 1200 -and $now.monitor[0] + 72 -le $now.tray[0]) $now.Raw; [void](Shot 'monitor')
 Setting 'island.style' 1; Start-Sleep 1; [void](Shot 'islands'); Setting 'taskbar.gap' 12; Start-Sleep 1; $gap = Blocks; Check 'icon spacing widens the row' ($gap.apps[1] -ge $now.apps[1] + 20) "$($now.apps[1]) to $($gap.apps[1])"; [void](Shot 'spacing'); Setting 'taskbar.gap' 0
 Setting 'island.style' 2; Setting 'taskbar.edgeleft' 12; Setting 'taskbar.edgeright' 12; Start-Sleep 1; [void](Shot 'floating'); Setting 'island.style' 0; Setting 'taskbar.edgeleft' 0; Setting 'taskbar.edgeright' 0
