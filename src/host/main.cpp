@@ -312,6 +312,12 @@ namespace
 		{ "taskview", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"ShowTaskViewButton", &Settings::TaskbarTaskView, L"TraySettings" },
 		{ "align", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", &Settings::TaskbarAlign, L"TraySettings" },
 		{ "mode", L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"SystemUsesLightTheme", &Settings::StartTheme, L"ImmersiveColorSet" },
+		{ "seconds", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"ShowSecondsInSystemClock", &Settings::NativeSeconds, L"TraySettings" },
+		{ "combine", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarGlomLevel", &Settings::NativeCombine, L"TraySettings" },
+		{ "badges", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarBadges", &Settings::NativeBadges, L"TraySettings" },
+		{ "flashing", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarFlashing", &Settings::NativeFlashing, L"TraySettings" },
+		{ "corner", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarSd", &Settings::NativeCorner, L"TraySettings" },
+		{ "endtask", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", L"TaskbarEndTask", &Settings::NativeEndTask, L"TraySettings" },
 		{ "autohide", nullptr, nullptr, &Settings::TaskbarAutoHide, L"" },
 	};
 
@@ -378,7 +384,7 @@ namespace
 		DWORD size = sizeof(number);
 		LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, item.Path, item.Name, RRF_RT_REG_DWORD, nullptr, &number, &size);
 		value = status == ERROR_SUCCESS ? int(number) : -1;
-		return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+		return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND;
 	}
 
 	void WriteNative(const NativeValue& item, int value)

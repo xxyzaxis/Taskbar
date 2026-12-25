@@ -152,7 +152,7 @@ namespace app
 			wux::Automation::AutomationProperties::SetAutomationId(button, L"StyleUpdate");
 			button.Click(Guard([this](auto&&, auto&&)
 			{
-				_page = 4;
+				_page = 5;
 				Open();
 			}));
 			wuxc::Grid::SetColumnSpan(button, 16);
@@ -350,12 +350,12 @@ namespace app
 
 	void Panel::Show(int page)
 	{
-		const wchar_t* names[] = { L"Appearance", L"Taskbar", L"Clock", L"Motion", L"General" };
+		const wchar_t* names[] = { L"Appearance", L"Taskbar", L"Clock", L"Motion", L"Actions", L"General" };
 		bool isChanged = page != _page;
 		_page = page;
 
 		_rail.Children().Clear();
-		for (int index = 0; index < 5; index++)
+		for (int index = 0; index < 6; index++)
 		{
 			wuxc::TextBlock label;
 			label.Text(names[index]);
@@ -526,6 +526,34 @@ namespace app
 			_Toggle(L"Sections and folders", &Settings::MotionSections, false, isOn);
 			_Toggle(L"Menus", &Settings::MotionMenus, false, isOn);
 			_Toggle(L"Taskbar icons", &Settings::MotionTaskbar, false, isOn);
+		}
+		else if (page == 4)
+		{
+			std::vector<std::pair<int, std::wstring>> scrolls{ { 0, L"Nothing" }, { 1, L"Change volume" }, { 2, L"Switch virtual desktop" }, { 3, L"Switch window" } };
+			std::vector<std::pair<int, std::wstring>> actions{ { 0, L"Nothing" }, { 1, L"Show desktop" }, { 2, L"Task Manager" }, { 3, L"Mute" }, { 4, L"Play or pause" }, { 5, L"Next track" }, { 6, L"Previous track" }, { 7, L"Task view" }, { 8, L"Screenshot" }, { 9, L"File Explorer" }, { 10, L"Windows settings" }, { 11, L"Lock" }, { 12, L"Quick settings" }, { 13, L"Clipboard history" }, { 14, L"Power user menu" } };
+
+			_Section(L"Scroll on the taskbar");
+			_Choice(L"Over empty space", &Settings::ScrollEmpty, scrolls, true, true);
+			_Choice(L"Over tray and clock", &Settings::ScrollTray, scrolls, true, true);
+			_Choice(L"Over app icons", &Settings::ScrollIcons, scrolls, true, true);
+			_Slider(L"Volume per scroll step", &Settings::VolumeStep, 2, 20, 2, L"%", values.ScrollEmpty == 1 || values.ScrollTray == 1 || values.ScrollIcons == 1);
+			_Section(L"Click empty taskbar space");
+			_Choice(L"Double-click", &Settings::DoubleClick, actions);
+			_Choice(L"Middle-click", &Settings::MiddleClick, actions);
+			_Section(L"App icons");
+			_Choice(L"Icon size", &Settings::IconSize, { { 0, L"Windows default" }, { 16, L"16" }, { 18, L"18" }, { 20, L"20" }, { 22, L"22" }, { 24, L"24" }, { 26, L"26" }, { 28, L"28" }, { 30, L"30" }, { 32, L"32" } });
+			_Toggle(L"Dock effect", &Settings::DockEffect, true);
+			_Slider(L"Dock size", &Settings::DockSize, 5, 70, 5, L"%", values.DockEffect);
+			_Slider(L"Dock reach", &Settings::DockReach, 1, 5, 1, L" icons", values.DockEffect);
+			_Choice(L"Labels", &Settings::NativeCombine, { { -1, L"Windows setting" }, { 0, L"Never show" }, { 1, L"Until full" }, { 2, L"Always show" } });
+			_Choice(L"End task in right-click menu", &Settings::NativeEndTask, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
+			_Choice(L"Badges", &Settings::NativeBadges, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
+			_Choice(L"Flashing", &Settings::NativeFlashing, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
+			_Section(L"Tray");
+			_Toggle(L"Show hidden icons arrow", &Settings::TrayChevron);
+			_Toggle(L"Show notification bell", &Settings::TrayBell);
+			_Choice(L"Seconds in clock", &Settings::NativeSeconds, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
+			_Choice(L"Show desktop corner", &Settings::NativeCorner, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
 		}
 		else
 		{
@@ -712,7 +740,7 @@ namespace app
 	void Panel::_Choice(const wchar_t* label, int Settings::* member, const std::vector<std::pair<int, std::wstring>>& choices, bool isEnabled, bool isRefreshing)
 	{
 		wuxc::ComboBox input;
-		input.Width(176);
+		input.Width(204);
 		std::vector<int> keys;
 		for (const auto& [key, text] : choices)
 		{

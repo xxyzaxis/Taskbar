@@ -12,6 +12,16 @@ The setup file always installs the newest version, so you only need to download 
 
 The file is not code signed, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
 
+## Taskbar actions
+
+Everything here is under **Actions** in the settings and off by default.
+
+- Scroll over empty space, the tray, or app icons to change the volume, switch virtual desktops, or switch windows.
+- Double-click or middle-click empty space to show the desktop, open Task Manager, mute, control media, take a screenshot, and more.
+- Change the app icon size, or turn on a dock effect that enlarges icons near the pointer.
+- Hide the hidden icons arrow or the notification bell.
+- Switch Windows' own options: labels, End task, badges, flashing, seconds in the clock, and the show desktop corner.
+
 ## Updates
 
 The app reads a small version file from this repository 30 seconds after it starts and once a day. When a newer version exists, a download icon appears next to the sliders icon in Start. Nothing downloads until you choose **Update**. You can turn the check off under **General**.

@@ -65,6 +65,48 @@ namespace app
 		return top;
 	}
 
+	static void Press(std::initializer_list<WORD> keys)
+	{
+		std::vector<INPUT> inputs;
+		auto add = [&](WORD key, DWORD flags)
+		{
+			INPUT input{};
+			input.type = INPUT_KEYBOARD;
+			input.ki.wVk = key;
+			input.ki.wScan = WORD(MapVirtualKeyW(key, MAPVK_VK_TO_VSC));
+			bool isExtended = key == VK_LWIN || key == VK_LEFT || key == VK_RIGHT || (key >= VK_VOLUME_MUTE && key <= VK_MEDIA_PLAY_PAUSE);
+			input.ki.dwFlags = flags | (isExtended ? KEYEVENTF_EXTENDEDKEY : 0);
+			inputs.push_back(input);
+		};
+
+		for (auto key : keys)
+			add(key, 0);
+		for (auto key = std::rbegin(keys); key != std::rend(keys); ++key)
+			add(*key, KEYEVENTF_KEYUP);
+		SendInput(UINT(inputs.size()), inputs.data(), sizeof(INPUT));
+	}
+
+	static void RunAction(int action)
+	{
+		switch (action)
+		{
+		case 1: return Press({ VK_LWIN, 'D' });
+		case 2: return Press({ VK_CONTROL, VK_SHIFT, VK_ESCAPE });
+		case 3: return Press({ VK_VOLUME_MUTE });
+		case 4: return Press({ VK_MEDIA_PLAY_PAUSE });
+		case 5: return Press({ VK_MEDIA_NEXT_TRACK });
+		case 6: return Press({ VK_MEDIA_PREV_TRACK });
+		case 7: return Press({ VK_LWIN, VK_TAB });
+		case 8: return Press({ VK_LWIN, VK_SHIFT, 'S' });
+		case 9: return Press({ VK_LWIN, 'E' });
+		case 10: return Press({ VK_LWIN, 'I' });
+		case 11: LockWorkStation(); return;
+		case 12: return Press({ VK_LWIN, 'A' });
+		case 13: return Press({ VK_LWIN, 'V' });
+		case 14: return Press({ VK_LWIN, 'X' });
+		}
+	}
+
 	std::wstring RootFolder()
 	{
 		static std::wstring folder = []
@@ -228,6 +270,23 @@ namespace app
 			{
 				KillTimer(window, first);
 				shell->_CenterClocks();
+			}
+			else if (message == WM_TIMER && first == 8)
+			{
+				POINT point{};
+				GetCursorPos(&point);
+				wchar_t name[64]{};
+				GetClassNameW(GetAncestor(WindowFromPoint(point), GA_ROOT), name, 64);
+				if (shell->Values.DockEffect && (wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0))
+					return 0;
+
+				KillTimer(window, 8);
+				for (const auto& item : shell->_tracked)
+					if (auto strip = item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr)
+					{
+						shell->_is_magnified = true;
+						shell->_Magnify(strip, -1);
+					}
 			}
 			else if (message == WM_TIMER && first == 7)
 			{
@@ -544,6 +603,10 @@ namespace app
 				Track(element, Role::TaskbarSearch);
 			else if (name == L"SearchBoxTextBlock")
 				Track(element, Role::FieldText);
+			else if (type == L"SystemTray.ChevronIconView")
+				Track(element, Role::TrayChevron);
+			else if (name == L"Icon" && (FindParent(element, L"Taskbar.TaskListButton") || FindParent(element, L"Taskbar.ExperienceToggleButton")))
+				Track(element, Role::TaskbarIcon);
 			else if (name == L"TaskbarFrameRepeater")
 				Track(element, Role::TaskbarStrip);
 			else if (type == L"SystemTray.SystemTrayFrame")
@@ -658,6 +721,7 @@ namespace app
 
 		if (item.Kind == Role::TaskbarStrip)
 		{
+			element.Loaded(Guard([this](const wf::IInspectable& sender, auto&&) { _Listen(sender.as<wux::FrameworkElement>()); }));
 			element.LayoutUpdated(Guard([this](auto&&, auto&&)
 			{
 				if (!Values.Enabled || !IsArranged())
@@ -726,7 +790,7 @@ namespace app
 			{
 				auto owner = sender.as<wux::FrameworkElement>();
 				void* key = winrt::get_abi(owner);
-				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || Values.MotionTaskbar);
+				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || (Values.MotionTaskbar && !Values.DockEffect));
 				float size = change == 1 ? Values.HoverSize / 100.f : change;
 				float amount = isAllowed ? size * Values.MotionIntensity / 100 : 0;
 				if (amount == 0 && !_scaled.contains(key))
@@ -839,6 +903,21 @@ namespace app
 				uint8_t channel = WindowsMode(Values) ? 0 : 255;
 				return Solid({ 255, channel, channel, channel });
 			});
+			break;
+
+		case Role::TaskbarIcon:
+			choose(Values.IconSize >= 12, wux::FrameworkElement::WidthProperty(), [&] { return Box(Values.IconSize); });
+			choose(Values.IconSize >= 12, wux::FrameworkElement::HeightProperty(), [&] { return Box(Values.IconSize); });
+			break;
+
+		case Role::TrayChevron:
+			choose(!Values.TrayChevron, wux::UIElement::VisibilityProperty(), [] { return winrt::box_value(wux::Visibility::Collapsed); });
+			break;
+
+		case Role::TaskbarStrip:
+			_Listen(element);
+			if (!Values.DockEffect || !Values.Enabled)
+				_Magnify(element, -1);
 			break;
 
 		case Role::TaskbarTray:
@@ -1000,6 +1079,117 @@ namespace app
 		return Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft;
 	}
 
+	void Shell::_Listen(const wux::FrameworkElement& strip)
+	{
+		auto root = FindTop(strip).try_as<wux::UIElement>();
+		if (!root || root == strip)
+			return;
+
+		std::erase_if(_listening, [](const auto& item) { return !item.get(); });
+		for (const auto& item : _listening)
+			if (item.get() == root)
+				return;
+		_listening.push_back(winrt::make_weak(root));
+
+		auto zone = [](const wf::IInspectable& source)
+		{
+			for (auto node = source.try_as<wux::DependencyObject>(); node; node = wuxm::VisualTreeHelper::GetParent(node))
+			{
+				std::wstring_view name = winrt::get_class_name(node);
+				if (name.starts_with(L"SystemTray.") && name != L"SystemTray.SystemTrayFrame")
+					return 1;
+				if (name == L"Taskbar.TaskListButton" || name == L"Taskbar.ExperienceToggleButton" || name == L"Taskbar.AugmentedEntryPointButton" || name.starts_with(L"SearchUx."))
+					return 2;
+			}
+			return 0;
+		};
+
+		root.AddHandler(wux::UIElement::PointerWheelChangedEvent(), winrt::box_value(wux::Input::PointerEventHandler(Guard([this, zone](const wf::IInspectable& sender, const wux::Input::PointerRoutedEventArgs& event)
+		{
+			int place = zone(event.OriginalSource());
+			int action = !Values.Enabled ? 0 : place == 1 ? Values.ScrollTray : place == 2 ? Values.ScrollIcons : Values.ScrollEmpty;
+			if (!action || event.Handled())
+				return;
+
+			event.Handled(true);
+			int delta = event.GetCurrentPoint(sender.as<wux::UIElement>()).Properties().MouseWheelDelta();
+			if ((delta > 0) != (_wheel > 0))
+				_wheel = 0;
+			_wheel += delta;
+
+			while (std::abs(_wheel) >= WHEEL_DELTA)
+			{
+				bool isUp = _wheel > 0;
+				_wheel -= isUp ? WHEEL_DELTA : -WHEEL_DELTA;
+				if (action == 1)
+					for (int count = 0; count < Values.VolumeStep / 2; count++)
+						Press({ WORD(isUp ? VK_VOLUME_UP : VK_VOLUME_DOWN) });
+				else if (action == 2)
+					Press({ VK_LWIN, VK_CONTROL, WORD(isUp ? VK_LEFT : VK_RIGHT) });
+				else if (isUp)
+					Press({ VK_MENU, VK_SHIFT, VK_ESCAPE });
+				else
+					Press({ VK_MENU, VK_ESCAPE });
+			}
+		}))), true);
+
+		root.AddHandler(wux::UIElement::DoubleTappedEvent(), winrt::box_value(wux::Input::DoubleTappedEventHandler(Guard([this, zone](auto&&, const wux::Input::DoubleTappedRoutedEventArgs& event)
+		{
+			if (Values.Enabled && Values.DoubleClick && zone(event.OriginalSource()) == 0)
+				RunAction(Values.DoubleClick);
+		}))), true);
+
+		root.AddHandler(wux::UIElement::PointerPressedEvent(), winrt::box_value(wux::Input::PointerEventHandler(Guard([this, zone](const wf::IInspectable& sender, const wux::Input::PointerRoutedEventArgs& event)
+		{
+			if (Values.Enabled && Values.MiddleClick && event.GetCurrentPoint(sender.as<wux::UIElement>()).Properties().IsMiddleButtonPressed() && zone(event.OriginalSource()) == 0)
+				RunAction(Values.MiddleClick);
+		}))), true);
+
+		auto weak = winrt::make_weak(strip);
+		root.AddHandler(wux::UIElement::PointerMovedEvent(), winrt::box_value(wux::Input::PointerEventHandler(Guard([this, weak, zone](auto&&, const wux::Input::PointerRoutedEventArgs& event)
+		{
+			auto owner = weak.get();
+			if (!owner || !Values.Enabled || !Values.DockEffect)
+				return;
+			_Magnify(owner, zone(event.OriginalSource()) == 1 ? -1 : event.GetCurrentPoint(owner).Position().X);
+		}))), true);
+	}
+
+	void Shell::_Magnify(const wux::FrameworkElement& strip, double x)
+	{
+		if (x < 0 && !_is_magnified)
+			return;
+
+		bool isNear = false;
+		for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
+		{
+			auto item = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
+			if (!item || item.ActualWidth() < 1 || item.ActualOffset().x < -1000)
+				continue;
+
+			auto name = winrt::get_class_name(item);
+			if (name != L"Taskbar.TaskListButton" && name != L"Taskbar.ExperienceToggleButton")
+				continue;
+
+			auto icon = FindIcon(item, Role::TaskbarItem);
+			if (!icon)
+				continue;
+
+			double distance = std::abs(item.ActualOffset().x + item.ActualWidth() / 2 - x);
+			double reach = 44.0 * (Values.DockReach + .5);
+			float scale = 1;
+			if (x >= 0 && distance < reach)
+			{
+				scale += float(Values.DockSize / 100.0 * (1 + std::cos(distance / reach * 3.14159265)) / 2);
+				isNear = true;
+			}
+			motion::MagnifyTo(icon, scale, x < 0 || !isNear ? 220 : 90);
+		}
+		_is_magnified = isNear;
+		if (isNear)
+			SetTimer(_window, 8, 120, nullptr);
+	}
+
 	void Shell::_Recheck()
 	{
 		SetTimer(_window, 5, 150, nullptr);
@@ -1039,7 +1229,7 @@ namespace app
 				{
 					if (child == cell)
 						continue;
-					if (Values.Enabled && Values.ClockPosition && !Values.ClockBell)
+					if (Values.Enabled && (Values.ClockPosition ? !Values.ClockBell : !Values.TrayBell))
 						Set(child, wux::UIElement::VisibilityProperty(), winrt::box_value(wux::Visibility::Collapsed));
 					else
 						Unset(child, wux::UIElement::VisibilityProperty());

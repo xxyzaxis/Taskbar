@@ -37,6 +37,24 @@ namespace app
 		int TaskbarTaskView = -1;
 		int TaskbarAlign = -1;
 		int TaskbarAutoHide = -1;
+		int ScrollEmpty = 0;
+		int ScrollTray = 0;
+		int ScrollIcons = 0;
+		int VolumeStep = 2;
+		int DoubleClick = 0;
+		int MiddleClick = 0;
+		int DockEffect = 0;
+		int DockSize = 35;
+		int DockReach = 2;
+		int IconSize = 0;
+		int TrayChevron = 1;
+		int TrayBell = 1;
+		int NativeSeconds = -1;
+		int NativeEndTask = -1;
+		int NativeCombine = -1;
+		int NativeBadges = -1;
+		int NativeFlashing = -1;
+		int NativeCorner = -1;
 		int TaskbarShift = 0;
 		int TaskbarEdgeLeft = 0;
 		int TaskbarEdgeRight = 0;
@@ -130,6 +148,24 @@ namespace app
 			{ "taskbar.taskview", &Settings::TaskbarTaskView, -1, 1 },
 			{ "taskbar.align", &Settings::TaskbarAlign, -1, 1 },
 			{ "taskbar.autohide", &Settings::TaskbarAutoHide, -1, 1 },
+			{ "scroll.empty", &Settings::ScrollEmpty, 0, 3 },
+			{ "scroll.tray", &Settings::ScrollTray, 0, 3 },
+			{ "scroll.icons", &Settings::ScrollIcons, 0, 3 },
+			{ "scroll.volumestep", &Settings::VolumeStep, 2, 20 },
+			{ "click.double", &Settings::DoubleClick, 0, 14 },
+			{ "click.middle", &Settings::MiddleClick, 0, 14 },
+			{ "dock.enabled", &Settings::DockEffect, 0, 1 },
+			{ "dock.size", &Settings::DockSize, 5, 70 },
+			{ "dock.reach", &Settings::DockReach, 1, 5 },
+			{ "taskbar.iconsize", &Settings::IconSize, 0, 32 },
+			{ "tray.chevron", &Settings::TrayChevron, 0, 1 },
+			{ "tray.bell", &Settings::TrayBell, 0, 1 },
+			{ "native.seconds", &Settings::NativeSeconds, -1, 1 },
+			{ "native.endtask", &Settings::NativeEndTask, -1, 1 },
+			{ "native.combine", &Settings::NativeCombine, -1, 2 },
+			{ "native.badges", &Settings::NativeBadges, -1, 1 },
+			{ "native.flashing", &Settings::NativeFlashing, -1, 1 },
+			{ "native.corner", &Settings::NativeCorner, -1, 1 },
 			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
 			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },
 			{ "taskbar.edgeright", &Settings::TaskbarEdgeRight, 0, 600 },

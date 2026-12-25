@@ -27,6 +27,8 @@ namespace app
 		TaskbarItem,
 		TaskbarStrip,
 		TaskbarTray,
+		TaskbarIcon,
+		TrayChevron,
 		SearchBody,
 		StartBody,
 		StartPlace,
@@ -116,6 +118,8 @@ namespace app
 		static LRESULT CALLBACK _Procedure(HWND window, UINT message, WPARAM first, LPARAM second);
 		void _Prepare(Tracked& item, const wux::FrameworkElement& element);
 		void _CenterClocks();
+		void _Listen(const wux::FrameworkElement& strip);
+		void _Magnify(const wux::FrameworkElement& strip, double x);
 		void _Recheck();
 		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
@@ -129,6 +133,9 @@ namespace app
 		HWND _window = nullptr;
 		std::vector<std::function<void()>> _deferred;
 		std::wstring _arrangement;
+		std::vector<winrt::weak_ref<wux::UIElement>> _listening;
+		int _wheel = 0;
+		bool _is_magnified = false;
 		bool _is_applying = false;
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;
@@ -153,6 +160,7 @@ namespace app
 			wfn::float2 Second;
 		};
 
+		void MagnifyTo(const wux::UIElement& element, float scale, int milliseconds);
 		void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed);
 		void Enter(const wux::UIElement& element, wfn::float3 offset, float scale, int milliseconds, float faded, float speed, int easing = 0);
 		void Rest(const wux::UIElement& element);

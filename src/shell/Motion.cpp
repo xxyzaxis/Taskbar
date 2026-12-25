@@ -24,6 +24,19 @@ namespace app::motion
 		visual.CenterPoint({ size.Width / 2, size.Height / 2, 0 });
 	}
 
+	void MagnifyTo(const wux::UIElement& element, float scale, int milliseconds)
+	{
+		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
+		auto compositor = visual.Compositor();
+		auto size = element.RenderSize();
+		visual.CenterPoint({ size.Width / 2, size.Height * .9f, 0 });
+
+		auto animation = compositor.CreateVector3KeyFrameAnimation();
+		animation.InsertKeyFrame(1, { scale, scale, 1 }, Ease(compositor));
+		animation.Duration(std::chrono::milliseconds(milliseconds));
+		visual.StartAnimation(L"Scale", animation);
+	}
+
 	void ScaleTo(const wux::UIElement& element, float scale, int milliseconds, float speed)
 	{
 		auto visual = wuxh::ElementCompositionPreview::GetElementVisual(element);
