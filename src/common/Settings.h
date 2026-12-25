@@ -105,6 +105,7 @@ namespace app
 		int DesktopBody = 1;
 		int DesktopDelay = 2;
 		int DesktopRate = 60;
+		int DesktopRun = 0;
 		int DesktopGather = 0;
 		std::wstring DesktopColor = L"#4C8DFF";
 		int TaskbarShift = 0;
@@ -300,6 +301,7 @@ namespace app
 			{ "desktop.body", &Settings::DesktopBody, 0, 1 },
 			{ "desktop.delay", &Settings::DesktopDelay, 1, 30 },
 			{ "desktop.rate", &Settings::DesktopRate, 30, 60 },
+			{ "desktop.run", &Settings::DesktopRun, 0, 1 },
 			{ "desktop.gather", &Settings::DesktopGather, 0, 1000000 },
 			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
 			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },

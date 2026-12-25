@@ -607,8 +607,9 @@ namespace app
 			_Section(L"Movement");
 			_Slider(L"Speed", &Settings::DesktopSpeed, 10, 300, 10, L"%", isOn);
 			_Choice(L"Direction", &Settings::DesktopReverse, { { 0, L"Normal" }, { 1, L"Reversed" } }, isOn);
+			_Choice(L"Keep moving", &Settings::DesktopRun, { { 0, L"While you can see the desktop" }, { 1, L"Only while it is in focus" } }, isOn);
 			_Choice(L"Start moving after", &Settings::DesktopDelay, { { 1, L"1 second" }, { 2, L"2 seconds" }, { 4, L"4 seconds" }, { 8, L"8 seconds" }, { 15, L"15 seconds" } }, isOn);
-			_Choice(L"Frame rate", &Settings::DesktopRate, { { 60, L"Full screen rate" }, { 30, L"Half, saves power" } }, isOn);
+			_Choice(L"Frame rate", &Settings::DesktopRate, { { 60, L"60 per second" }, { 30, L"30, saves power" } }, isOn);
 			_Section(L"Icons");
 			_Action(L"Bring moved icons back into the scene", L"Icons you drag by hand stay where you put them until you do this", [this] { _Update([](Settings& next) { next.DesktopGather++; }); });
 			_Action(L"Turn off and put icons back", L"Restores the positions from before you turned this on", [this]
@@ -929,7 +930,7 @@ namespace app
 		}
 		_group.Children().Append(grid);
 		wuxc::TextBlock hint;
-		hint.Text(L"Moves while the desktop is in focus. Close Start or click the desktop to see it.");
+		hint.Text(L"Pauses 2 seconds after a full screen or maximized window covers the desktop.");
 		hint.FontFamily(TextFont());
 		hint.FontSize(12);
 		hint.TextWrapping(wux::TextWrapping::Wrap);

@@ -60,6 +60,7 @@ namespace app
 		double Y = 0;
 		double Z = 0;
 		double Scale = 1;
+		double Glow = 0;
 		double FromX = 0;
 		double FromY = 0;
 		double FromScale = 1;
@@ -103,7 +104,13 @@ namespace app
 		bool _IsFront() const;
 		bool _IsBusy() const;
 		void _SetShield(bool isOn);
-		bool _IsReached();
+		bool _IsCovered() const;
+		bool _Reread();
+		int _FindSprite(POINT point) const;
+		void _Anchor(int index, POINT point);
+		void _Release();
+		void _Interact();
+		void _WriteState() const;
 		ID2D1SolidColorBrush* _Ink(float red, float green, float blue, float alpha);
 		static LRESULT CALLBACK _Procedure(HWND window, UINT message, WPARAM first, LPARAM second);
 		static void CALLBACK _OnFront(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
@@ -145,18 +152,30 @@ namespace app
 		LARGE_INTEGER _clock{};
 		LARGE_INTEGER _pace{};
 		POINT _pointer{};
-		ULONGLONG _touched = 0;
 		int _gather = 0;
 		bool _is_veiled = false;
 		bool _is_wide = false;
 		bool _is_pressed = false;
-		DWORD _mouse_time = 0;
-		DWORD _unknown_time = 0;
-		ULONGLONG _calm_since = 0;
-		bool _is_key = false;
-		ULONGLONG _unknown_since = 0;
-		bool _is_menu_wanted = false;
+		bool _is_held = false;
 		bool _is_settle_wanted = false;
+		bool _is_menu_wanted = false;
+		bool _is_menu_shown = false;
+		bool _is_anchored = false;
+		bool _is_touched = false;
+		int _hover = -1;
+		int _interval = 1;
+		int _local_frames = 0;
+		int _dump = 0;
+		double _flow = 1;
+		ULONGLONG _calm_since = 0;
+		ULONGLONG _menu_since = 0;
+		ULONGLONG _foreign_since = 0;
+		ULONGLONG _hidden_since = 0;
+		ULONGLONG _start_since = 0;
+		ULONGLONG _checked_at = 0;
+		ULONGLONG _moved_at = 0;
+		ULONGLONG _seen_at = 0;
+		bool _is_covered = false;
 		POINT _press{};
 		bool _is_dark = false;
 		static Desktop* _current;
@@ -177,12 +196,19 @@ namespace app
 		return name == L"Progman" || name == L"WorkerW";
 	}
 
-	static bool IsKeyDown()
+	static bool IsNavigating()
 	{
-		bool isDown = false;
-		for (int key = 7; key < 0xFF; key++)
-			isDown = (GetAsyncKeyState(key) & 0x8001) || isDown;
-		return isDown;
+		if ((GetAsyncKeyState(VK_MENU) | GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000)
+			return false;
+		for (int key : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_TAB, VK_F2 })
+			if (GetAsyncKeyState(key) & 0x8000)
+				return true;
+		return (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState('A') & 0x8000);
+	}
+
+	static bool IsStart(HWND window)
+	{
+		return ClassOf(window) == L"Windows.UI.Core.CoreWindow";
 	}
 
 	static bool IsMenuHost(HWND window)
@@ -277,6 +303,7 @@ namespace app
 		Com<ID2D1Device> painter;
 		if (FAILED(_device->QueryInterface(IID_PPV_ARGS(bridge.Put()))))
 			return false;
+		bridge->SetGPUThreadPriority(-7);
 		if (FAILED(make_factory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), nullptr, _factory.Any())))
 			return false;
 		if (FAILED(_factory->CreateDevice(bridge.Item, painter.Put())) || FAILED(painter->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, _paint.Put())))
@@ -309,6 +336,10 @@ namespace app
 		}
 		_work = monitor.rcWork;
 		_dpi = GetDpiForWindow(_list) / 96.0;
+		DEVMODEW mode{};
+		mode.dmSize = sizeof(mode);
+		if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+			_interval = std::max(1, int(std::lround(mode.dmDisplayFrequency / 60.0)));
 		UINT width = UINT(_area.right - _area.left);
 		UINT height = UINT(_area.bottom - _area.top);
 		SetWindowPos(_window, nullptr, _area.left, _area.top, int(width), int(height), SWP_NOACTIVATE | SWP_NOZORDER);
@@ -646,25 +677,37 @@ namespace app
 	bool Desktop::_IsFront() const
 	{
 		HWND front = GetForegroundWindow();
-		if (IsDesktopWindow(front) || IsMenuHost(front))
-			return true;
-		if (front && ClassOf(front) != L"Shell_TrayWnd")
-			return false;
+		return IsDesktopWindow(front) || IsMenuHost(front);
+	}
 
-		bool isBare = true;
+	bool Desktop::_IsCovered() const
+	{
+		struct State
+		{
+			RECT Work{};
+			bool IsCovered = false;
+		};
+
+		State state{ _work };
 		EnumWindows([](HWND window, LPARAM data) -> BOOL
 		{
-			RECT area{};
-			DWORD cloaked = 0;
 			static auto read = Load<HRESULT WINAPI(HWND, DWORD, void*, DWORD)>(L"dwmapi.dll", "DwmGetWindowAttribute");
-			if (!IsWindowVisible(window) || IsIconic(window) || (GetWindowLongPtrW(window, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || !GetWindowRect(window, &area) || area.right - area.left < 120 || area.bottom - area.top < 120)
+			auto& found = *reinterpret_cast<State*>(data);
+			RECT area{};
+			if (!IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window, &area))
 				return TRUE;
-			if (IsDesktopWindow(window) || ClassOf(window) == L"Shell_TrayWnd" || (read && SUCCEEDED(read(window, 14, &cloaked, sizeof(cloaked))) && cloaked))
+			if (area.left > found.Work.left || area.top > found.Work.top || area.right < found.Work.right || area.bottom < found.Work.bottom)
 				return TRUE;
-			*reinterpret_cast<bool*>(data) = false;
+			LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+			DWORD cloaked = 0;
+			if ((style & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || IsDesktopWindow(window) || IsStart(window) || ClassOf(window).starts_with(L"XamlExplorerHostIslandWindow"))
+				return TRUE;
+			if (read && SUCCEEDED(read(window, 14, &cloaked, sizeof(cloaked))) && cloaked)
+				return TRUE;
+			found.IsCovered = true;
 			return FALSE;
-		}, reinterpret_cast<LPARAM>(&isBare));
-		return isBare;
+		}, reinterpret_cast<LPARAM>(&state));
+		return state.IsCovered;
 	}
 
 	bool Desktop::_IsBusy() const
@@ -688,38 +731,158 @@ namespace app
 		_is_settle_wanted = false;
 	}
 
-	bool Desktop::_IsReached()
+	int Desktop::_FindSprite(POINT point) const
 	{
-		LASTINPUTINFO input{ sizeof(input) };
-		GetLastInputInfo(&input);
-		POINT point{};
-		GetCursorPos(&point);
-		bool isMoved = std::abs(point.x - _pointer.x) + std::abs(point.y - _pointer.y) > 2;
-		bool isNew = input.dwTime != DWORD(_touched);
-		_touched = input.dwTime;
-		_pointer = point;
-		if (isNew && !isMoved)
-		{
-			_unknown_time = input.dwTime;
-			_unknown_since = GetTickCount64();
-			_is_key = false;
-		}
-		_is_key = _is_key || IsKeyDown();
-		if (_unknown_since && GetTickCount64() - _unknown_since > 70)
-		{
-			_unknown_since = 0;
-			if (std::abs(LONG(_unknown_time - _mouse_time)) > 90 && (_is_key || IsKeyDown()))
-				return true;
-		}
-		if (!isMoved)
-			return false;
-
 		double x = point.x - _area.left;
 		double y = point.y - _area.top;
+		int found = -1;
+		for (size_t index = 0; index < _sprites.size(); index++)
+		{
+			const auto& sprite = _sprites[index];
+			double half = std::max(_icon * sprite.Scale, _icon * .7) / 2 + 5 * _dpi;
+			if (std::abs(sprite.X - x) <= half && y >= sprite.Y - half && y <= sprite.Y + half + 14 * _dpi && (found < 0 || sprite.Z > _sprites[found].Z))
+				found = int(index);
+		}
+		return found;
+	}
+
+	void Desktop::_Anchor(int index, POINT point)
+	{
+		bool isPinned = index >= 0 && _sprites[index].IsPinned;
+		if (index >= 0)
+			_sprites[index].IsPinned = true;
+		else
+		{
+			Sprite block;
+			block.IsPinned = true;
+			block.X = point.x - _area.left;
+			block.Y = point.y - _area.top;
+			_sprites.push_back(block);
+		}
+		_Solve();
+		if (index >= 0)
+			_sprites[index].IsPinned = isPinned;
+		else
+			_sprites.pop_back();
+		_MoveReal();
+		_is_anchored = true;
+		_is_touched = false;
+		_SetShield(false);
+	}
+
+	void Desktop::_Release()
+	{
+		_hover = -1;
+		_is_menu_shown = false;
+		if (_is_touched && !_Reread())
+			_is_settle_wanted = true;
+		bool isWanted = _is_settle_wanted;
+		_is_touched = false;
+		_is_anchored = false;
+		_SetShield(true);
+		_is_settle_wanted = isWanted;
+	}
+
+	void Desktop::_Interact()
+	{
+		POINT point{};
+		GetCursorPos(&point);
+		HWND under = WindowFromPoint(point);
+		bool isOver = under == _window || IsDesktopWindow(GetAncestor(under, GA_ROOT));
+		bool isLeft = GetAsyncKeyState(VK_LBUTTON) & 0x8000;
+		bool isDown = isLeft || (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
+		ULONGLONG now = GetTickCount64();
+		if (std::abs(point.x - _pointer.x) + std::abs(point.y - _pointer.y) > 2)
+		{
+			_pointer = point;
+			_moved_at = now;
+		}
+
+		GUITHREADINFO state{ sizeof(state) };
+		if ((GetGUIThreadInfo(GetWindowThreadProcessId(_list, nullptr), &state) && state.hwndFocus && ClassOf(state.hwndFocus) == L"Edit") || (IsDesktopWindow(GetForegroundWindow()) && IsNavigating()))
+		{
+			_is_settle_wanted = true;
+			return;
+		}
+
+		if (_is_menu_shown)
+		{
+			if (now - _menu_since > 1500 && !_IsBusy())
+			{
+				_is_touched = true;
+				_Release();
+			}
+			return;
+		}
+
+		if (_hover >= 0)
+		{
+			const auto& sprite = _sprites[_hover];
+			if (isDown)
+			{
+				if (!_is_held)
+					_press = point;
+				_is_held = true;
+				_is_touched = true;
+				if (isLeft && std::abs(point.x - _press.x) + std::abs(point.y - _press.y) > 10)
+					_is_settle_wanted = true;
+				return;
+			}
+			_is_held = false;
+			double x = std::abs(point.x - _area.left - sprite.X);
+			double y = point.y - _area.top - sprite.Y;
+			bool isInside = isOver && x < std::max(_cell_x / 2, _icon * .75) && y > -_icon * .8 && y < _cell_y - _icon / 2;
+			if ((!isInside || now - _moved_at > 10000) && now - _checked_at > 90)
+			{
+				_checked_at = now;
+				if (!_IsBusy())
+					_Release();
+			}
+			return;
+		}
+
+		if (_is_menu_wanted)
+		{
+			_is_menu_wanted = false;
+			_Anchor(-1, _press);
+			_is_menu_shown = true;
+			_menu_since = now;
+			INPUT clicks[2]{};
+			for (auto& click : clicks)
+				click.type = INPUT_MOUSE;
+			bool isSwapped = GetSystemMetrics(SM_SWAPBUTTON);
+			clicks[0].mi.dwFlags = isSwapped ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_RIGHTDOWN;
+			clicks[1].mi.dwFlags = isSwapped ? MOUSEEVENTF_LEFTUP : MOUSEEVENTF_RIGHTUP;
+			SendInput(2, clicks, sizeof(INPUT));
+			return;
+		}
+
+		if (isDown && !_is_pressed && under == _window)
+		{
+			if (!_foreign_since)
+				_foreign_since = now;
+			if (now - _foreign_since > 150)
+				_is_settle_wanted = true;
+			return;
+		}
+		_foreign_since = 0;
+		if (isDown || under != _window)
+			return;
+
+		int found = now - _moved_at < 200 ? _FindSprite(point) : -1;
+		if (found < 0)
+			return;
+		_hover = found;
+		_is_held = false;
+		_Anchor(found, point);
+	}
+
+	void Desktop::_WriteState() const
+	{
+		std::wstring text = L"phase " + std::to_wstring(int(_phase)) + L" hover " + (_hover < 0 ? std::wstring(L"-") : _sprites[_hover].Name) + L" covered " + std::to_wstring(int(_is_covered)) + L"\n";
 		for (const auto& sprite : _sprites)
-			if (std::hypot(sprite.X - x, sprite.Y - y) < 60 * _dpi + _icon * sprite.Scale)
-				return true;
-		return false;
+			text += std::to_wstring(int(sprite.X) + _area.left) + L" " + std::to_wstring(int(sprite.Y) + _area.top) + L" " + std::to_wstring(int(sprite.Z * 100)) + L" " + sprite.Name + L"\n";
+		WriteAll(_folder + L"\\desktop-state.txt", Narrow(text));
 	}
 
 	void Desktop::_Project()
@@ -882,95 +1045,108 @@ namespace app
 			}
 	}
 
+	bool Desktop::_Reread()
+	{
+		std::map<std::wstring, POINT> known;
+		for (const auto& sprite : _sprites)
+			known[sprite.Key] = sprite.Placed;
+		double size = _icon;
+		_LoadIcons();
+		if (_sprites.empty() || _sprites.size() > 400)
+			return false;
+
+		std::wstring path = _folder + L"\\desktop-original.txt";
+		bool isNew = false;
+		auto gone = known;
+		for (const auto& sprite : _sprites)
+			gone.erase(sprite.Key);
+		for (auto& sprite : _sprites)
+		{
+			if (known.contains(sprite.Key))
+				continue;
+			isNew = true;
+			for (const auto& [key, place] : gone)
+			{
+				if (std::abs(place.x - sprite.Real.x) > 2 || std::abs(place.y - sprite.Real.y) > 2)
+					continue;
+				std::string text;
+				auto saved = _ReadPlaces(path);
+				if (saved.contains(key) && ReadAll(path, text, 4 << 20))
+				{
+					saved[sprite.Key] = saved[key];
+					saved.erase(key);
+					_WritePlaces(path, saved, atoi(text.c_str() + 6));
+				}
+				if (_pins.contains(key))
+				{
+					_pins[sprite.Key] = _pins[key];
+					_pins.erase(key);
+					sprite.IsPinned = true;
+				}
+				sprite.Placed = place;
+				gone.erase(key);
+				break;
+			}
+		}
+		if ((isNew || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) && !_SaveOriginal())
+			return false;
+
+		auto isShifted = [&](const Sprite& sprite) { return sprite.Placed.x != LONG_MIN && std::hypot(sprite.Real.x - sprite.Placed.x, sprite.Real.y - sprite.Placed.y) > 24 * _dpi; };
+		int loose = 0;
+		int shifted = 0;
+		for (const auto& sprite : _sprites)
+			if (!sprite.IsPinned)
+			{
+				loose++;
+				shifted += isShifted(sprite);
+			}
+		DWORD flags = 0;
+		_items->GetCurrentFolderFlags(&flags);
+		bool isSorted = (shifted > 3 && shifted * 2 > loose) || (flags & FWF_AUTOARRANGE) || size != _icon;
+		if (flags & (FWF_AUTOARRANGE | FWF_SNAPTOGRID))
+			_items->SetCurrentFolderFlags(FWF_AUTOARRANGE | FWF_SNAPTOGRID, 0);
+
+		bool isChanged = false;
+		for (auto& sprite : _sprites)
+		{
+			if (sprite.IsPinned || (!isSorted && isShifted(sprite)))
+			{
+				POINT place{ sprite.Real.x + _area.left, sprite.Real.y + _area.top };
+				auto& pin = _pins[sprite.Key];
+				isChanged = isChanged || !sprite.IsPinned || pin.x != place.x || pin.y != place.y;
+				pin = place;
+				sprite.IsPinned = true;
+			}
+			sprite.Placed = sprite.Real;
+			sprite.FromX = sprite.Real.x + _icon / 2;
+			sprite.FromY = sprite.Real.y + _icon / 2;
+			sprite.FromScale = 1;
+		}
+		if (isChanged)
+			_SavePins();
+		if (_IsOutside())
+			return PostQuitMessage(3), false;
+		return true;
+	}
+
 	void Desktop::_Begin(Phase phase)
 	{
 		_elapsed = 0;
 		if (phase == Phase::Lift)
 		{
-			std::map<std::wstring, POINT> known;
-			for (const auto& sprite : _sprites)
-				known[sprite.Key] = sprite.Placed;
-			double size = _icon;
-			_LoadIcons();
-			if (_sprites.empty() || _sprites.size() > 400)
+			if (!_Reread())
 				return;
-
-			std::wstring path = _folder + L"\\desktop-original.txt";
-			bool isNew = false;
-			auto gone = known;
-			for (const auto& sprite : _sprites)
-				gone.erase(sprite.Key);
 			for (auto& sprite : _sprites)
 			{
-				if (known.contains(sprite.Key))
-					continue;
-				isNew = true;
-				for (const auto& [key, place] : gone)
-				{
-					if (std::abs(place.x - sprite.Real.x) > 2 || std::abs(place.y - sprite.Real.y) > 2)
-						continue;
-					std::string text;
-					auto saved = _ReadPlaces(path);
-					if (saved.contains(key) && ReadAll(path, text, 4 << 20))
-					{
-						saved[sprite.Key] = saved[key];
-						saved.erase(key);
-						_WritePlaces(path, saved, atoi(text.c_str() + 6));
-					}
-					if (_pins.contains(key))
-					{
-						_pins[sprite.Key] = _pins[key];
-						_pins.erase(key);
-						sprite.IsPinned = true;
-					}
-					sprite.Placed = place;
-					gone.erase(key);
-					break;
-				}
+				sprite.X = sprite.FromX;
+				sprite.Y = sprite.FromY;
+				sprite.Scale = 1;
 			}
-			if ((isNew || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) && !_SaveOriginal())
-				return;
-
-			auto isShifted = [&](const Sprite& sprite) { return sprite.Placed.x != LONG_MIN && std::hypot(sprite.Real.x - sprite.Placed.x, sprite.Real.y - sprite.Placed.y) > 24 * _dpi; };
-			int loose = 0;
-			int shifted = 0;
-			for (const auto& sprite : _sprites)
-				if (!sprite.IsPinned)
-				{
-					loose++;
-					shifted += isShifted(sprite);
-				}
-			DWORD flags = 0;
-			_items->GetCurrentFolderFlags(&flags);
-			bool isSorted = (shifted > 3 && shifted * 2 > loose) || (flags & FWF_AUTOARRANGE) || size != _icon;
-			if (flags & (FWF_AUTOARRANGE | FWF_SNAPTOGRID))
-				_items->SetCurrentFolderFlags(FWF_AUTOARRANGE | FWF_SNAPTOGRID, 0);
-
-			bool isChanged = false;
-			for (auto& sprite : _sprites)
-			{
-				if (sprite.IsPinned || (!isSorted && isShifted(sprite)))
-				{
-					POINT place{ sprite.Real.x + _area.left, sprite.Real.y + _area.top };
-					auto& pin = _pins[sprite.Key];
-					isChanged = isChanged || !sprite.IsPinned || pin.x != place.x || pin.y != place.y;
-					pin = place;
-					sprite.IsPinned = true;
-				}
-				sprite.Placed = sprite.Real;
-				sprite.X = sprite.FromX = sprite.Real.x + _icon / 2;
-				sprite.Y = sprite.FromY = sprite.Real.y + _icon / 2;
-				sprite.Scale = sprite.FromScale = 1;
-			}
-			if (isChanged)
-				_SavePins();
-			if (_IsOutside())
-				return PostQuitMessage(3);
 			_Raise();
 			ShowWindow(_window, SW_SHOWNOACTIVATE);
-			_IsReached();
-			_unknown_since = 0;
-			_is_menu_wanted = false;
+			_is_menu_wanted = _is_menu_shown = _is_anchored = _is_touched = false;
+			_hover = -1;
+			_flow = 1;
 			_SetShield(true);
 		}
 		else if (phase == Phase::Settle)
@@ -981,25 +1157,18 @@ namespace app
 				sprite.FromY = sprite.Y;
 				sprite.FromScale = sprite.Scale;
 			}
-			_Solve();
-			_MoveReal();
+			if (!_is_anchored)
+			{
+				_Solve();
+				_MoveReal();
+			}
+			_is_anchored = _is_menu_shown = false;
+			_hover = -1;
 			_SetShield(false);
 		}
 		else if (phase == Phase::Real)
 		{
 			_SetVeil(255);
-			POINT point{};
-			GetCursorPos(&point);
-			if (std::exchange(_is_menu_wanted, false) && std::abs(point.x - _press.x) + std::abs(point.y - _press.y) < 24)
-			{
-				INPUT clicks[2]{};
-				for (auto& click : clicks)
-					click.type = INPUT_MOUSE;
-				bool isSwapped = GetSystemMetrics(SM_SWAPBUTTON);
-				clicks[0].mi.dwFlags = isSwapped ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_RIGHTDOWN;
-				clicks[1].mi.dwFlags = isSwapped ? MOUSEEVENTF_LEFTUP : MOUSEEVENTF_RIGHTUP;
-				SendInput(2, clicks, sizeof(INPUT));
-			}
 		}
 		_phase = phase;
 		QueryPerformanceCounter(&_clock);
@@ -1033,7 +1202,8 @@ namespace app
 		}
 		else if (_phase == Phase::Spin)
 		{
-			_time += passed * pace;
+			_flow = _hover >= 0 || _is_menu_shown ? 0 : std::min(1.0, _flow + passed * 2.2);
+			_time += passed * pace * _flow;
 			_Project();
 		}
 		else if (_phase == Phase::Settle)
@@ -1054,6 +1224,14 @@ namespace app
 					_Begin(Phase::Real);
 			}
 		}
+		for (size_t index = 0; index < _sprites.size(); index++)
+		{
+			auto& sprite = _sprites[index];
+			double goal = _phase == Phase::Spin && int(index) == _hover;
+			sprite.Glow += (goal - sprite.Glow) * std::min(1.0, passed * 14);
+			if (_phase == Phase::Spin)
+				sprite.Scale += (std::max(sprite.Scale * 1.15, 1.2) - sprite.Scale) * sprite.Glow;
+		}
 		_Draw();
 	}
 
@@ -1072,14 +1250,23 @@ namespace app
 		double depth = sprite.Z > 1 ? 1 : .55 + .45 * (sprite.Z + 1) / 2;
 		if (_phase != Phase::Spin)
 			depth = 1;
+		depth += (1 - depth) * sprite.Glow;
 		float x = float(sprite.X);
 		float y = float(sprite.Y);
+		if (sprite.Glow > .02)
+		{
+			float wide = float(std::max(_cell_x, size + 20 * _dpi) / 2);
+			auto plate = D2D1::RoundedRect(D2D1::RectF(x - wide, y - float(size / 2 + 8 * _dpi), x + wide, y + float(size / 2 + 40 * _dpi)), float(8 * _dpi), float(8 * _dpi));
+			_paint->FillRoundedRectangle(plate, _Ink(0, 0, 0, float(.34 * sprite.Glow * strength)));
+			_paint->DrawRoundedRectangle(plate, _Ink(1, 1, 1, float(.3 * sprite.Glow * strength)), float(_dpi));
+		}
 		if (sprite.Image)
 			_paint->DrawBitmap(sprite.Image.Item, D2D1::RectF(x - float(size / 2), y - float(size / 2), x + float(size / 2), y + float(size / 2)), float(strength * depth), D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
-		if (!sprite.Label || (!_values.DesktopNames && !sprite.IsPinned))
+		if (!sprite.Label || (!_values.DesktopNames && !sprite.IsPinned && sprite.Glow < .02))
 			return;
 
 		double text = strength * (sprite.Z > 1 ? 1 : std::max(0.0, std::min(1.0, .35 + sprite.Z)));
+		text += (strength - text) * sprite.Glow;
 		if (text <= .02)
 			return;
 		float left = x - float(_cell_x / 2);
@@ -1285,16 +1472,29 @@ namespace app
 		std::vector<const Sprite*> order;
 		for (const auto& sprite : _sprites)
 			order.push_back(&sprite);
-		std::sort(order.begin(), order.end(), [](const Sprite* a, const Sprite* b) { return a->Z < b->Z; });
+		std::sort(order.begin(), order.end(), [](const Sprite* a, const Sprite* b) { return a->Z + (a->Glow > .3 ? 9 : 0) < b->Z + (b->Glow > .3 ? 9 : 0); });
+
+		bool isLocal = _phase == Phase::Spin;
+		for (const auto& sprite : _sprites)
+			isLocal = isLocal && !(sprite.IsPinned && sprite.Glow > .001);
+		_local_frames = isLocal ? _local_frames + 1 : 0;
+		isLocal = _local_frames > 4;
+		double wide = _radius * SceneReach(_values.DesktopStyle) * 1.08 + _icon * 2.4;
+		double tall = _radius * 1.12 + _icon * 2.4 + 44 * _dpi;
+		RECT dirty{ LONG(_center_x - wide), LONG(_center_y - tall), LONG(_center_x + wide), LONG(_center_y + tall) };
+		RECT full{ 0, 0, _area.right - _area.left, _area.bottom - _area.top };
+		IntersectRect(&dirty, &dirty, &full);
 
 		_paint->BeginDraw();
 		_paint->SetTransform(D2D1::Matrix3x2F::Identity());
+		if (isLocal)
+			_paint->PushAxisAlignedClip(D2D1::RectF(float(dirty.left), float(dirty.top), float(dirty.right), float(dirty.bottom)), D2D1_ANTIALIAS_MODE_ALIASED);
 		_paint->Clear(D2D1::ColorF(0, 0, 0, 0));
 		_DrawBody(false);
 		bool isPassed = false;
 		for (const auto* sprite : order)
 		{
-			if (!isPassed && sprite->Z >= 0)
+			if (!isPassed && (sprite->Z >= 0 || sprite->Glow > .3))
 			{
 				_DrawBody(true);
 				isPassed = true;
@@ -1303,8 +1503,13 @@ namespace app
 		}
 		if (!isPassed)
 			_DrawBody(true);
+		if (isLocal)
+			_paint->PopAxisAlignedClip();
 		HRESULT result = _paint->EndDraw();
-		if (FAILED(result) || FAILED(_chain->Present(_values.DesktopRate <= 30 && _phase == Phase::Spin ? 2 : 1, 0)))
+		DXGI_PRESENT_PARAMETERS plan{};
+		plan.DirtyRectsCount = isLocal ? 1 : 0;
+		plan.pDirtyRects = isLocal ? &dirty : nullptr;
+		if (FAILED(result) || FAILED(_chain->Present1(UINT(_phase == Phase::Spin ? std::min(4, _interval * (_values.DesktopRate <= 30 || IsStart(GetForegroundWindow()) ? 2 : 1)) : 1), 0, &plan)))
 			PostQuitMessage(4);
 	}
 
@@ -1318,16 +1523,16 @@ namespace app
 	{
 		if (message == WM_NCHITTEST)
 			return HTCLIENT;
-		if (_current && message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
-			_current->_mouse_time = DWORD(GetMessageTime());
 		if (message == WM_MOUSEACTIVATE)
 			return MA_NOACTIVATE;
-		if (_current && (message == WM_LBUTTONDOWN || message == WM_RBUTTONUP || message == WM_MBUTTONDOWN || message == WM_MOUSEWHEEL))
+		if (_current && (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_RBUTTONUP || message == WM_MBUTTONDOWN || message == WM_MOUSEWHEEL))
 		{
 			GetCursorPos(&_current->_press);
-			_current->_is_pressed = message == WM_LBUTTONDOWN;
+			_current->_is_pressed = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN;
+			if (message != WM_MOUSEWHEEL && !_current->_IsFront())
+				SetForegroundWindow(_current->_root);
 			if (message == WM_RBUTTONUP)
-				_current->_is_menu_wanted = _current->_is_settle_wanted = true;
+				_current->_is_menu_wanted = true;
 			return 0;
 		}
 		if (_current && message == WM_LBUTTONUP)
@@ -1335,7 +1540,7 @@ namespace app
 			_current->_is_pressed = false;
 			return 0;
 		}
-		if (_current && message == WM_MOUSEMOVE && _current->_is_pressed)
+		if (_current && message == WM_MOUSEMOVE && _current->_is_pressed && (first & MK_LBUTTON))
 		{
 			POINT point{};
 			GetCursorPos(&point);
@@ -1375,6 +1580,8 @@ namespace app
 		QueryPerformanceFrequency(&_pace);
 		_values = LoadSettings(_folder + L"\\settings.ini");
 		_gather = _values.DesktopGather;
+		_dump = _values.Dump;
+		SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
 		if (!_values.Enabled || !_values.DesktopStyle)
 		{
 			return Restore() ? 0 : 2;
@@ -1431,10 +1638,22 @@ namespace app
 		while (code < 0)
 		{
 			bool isMoving = _phase != Phase::Real;
-			bool isFront = !_is_dark && _IsFront();
+			bool isFront = _IsFront();
+			ULONGLONG tick = GetTickCount64();
+			if (tick - _seen_at > 240)
+			{
+				_seen_at = tick;
+				_is_covered = _IsCovered();
+			}
+			bool isHidden = _is_dark || _is_covered || (_values.DesktopRun && !isFront && !IsStart(GetForegroundWindow()));
+			if (!isHidden)
+				_hidden_since = 0;
+			else if (!_hidden_since)
+				_hidden_since = tick;
+			bool isPaused = isHidden && (_is_dark || tick - _hidden_since > 2000);
 			HANDLE handles[2]{ change, owner };
 			DWORD count = owner ? 2 : 1;
-			DWORD wait = isMoving ? 0 : isFront ? 200 : _is_dark ? INFINITE : !GetForegroundWindow() || ClassOf(GetForegroundWindow()) == L"Shell_TrayWnd" ? 1000 : INFINITE;
+			DWORD wait = _is_dark ? INFINITE : isPaused ? 500 : isMoving ? 0 : 200;
 			DWORD signal = MsgWaitForMultipleObjectsEx(count, handles, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
 			MSG message{};
@@ -1448,6 +1667,8 @@ namespace app
 						code = 3;
 					else
 						_Raise();
+					_seen_at = 0;
+					_start_since = IsStart(GetForegroundWindow()) ? GetTickCount64() : 0;
 				}
 				DispatchMessageW(&message);
 			}
@@ -1468,6 +1689,11 @@ namespace app
 					bool isChanged = next.DesktopStyle != _values.DesktopStyle || next.DesktopSize != _values.DesktopSize || next.DesktopSide != _values.DesktopSide || next.DesktopTilt != _values.DesktopTilt || next.DesktopIcon != _values.DesktopIcon || next.DesktopGather != _gather;
 					bool isPainted = next.DesktopBody != _values.DesktopBody || next.DesktopColor != _values.DesktopColor;
 					_values = next;
+					if (_dump != _values.Dump)
+					{
+						_dump = _values.Dump;
+						_WriteState();
+					}
 					if (!_values.Enabled || !_values.DesktopStyle)
 					{
 						code = 0;
@@ -1494,7 +1720,7 @@ namespace app
 
 			if (_phase == Phase::Real)
 			{
-				if (!isFront)
+				if (isHidden)
 				{
 					_calm_since = 0;
 					continue;
@@ -1512,7 +1738,7 @@ namespace app
 				for (const auto& sprite : _sprites)
 					isNear = isNear || std::hypot(sprite.Real.x + _icon / 2 - (point.x - _area.left), sprite.Real.y + _icon / 2 - (point.y - _area.top)) < 70 * _dpi + _icon / 2;
 				ULONGLONG now = GetTickCount64();
-				if (!_calm_since || (isMoved && isNear) || IsKeyDown() || _IsBusy())
+				if (!_calm_since || (isFront && isMoved && isNear) || (isFront && IsNavigating()) || _IsBusy())
 					_calm_since = now;
 				if (now - _calm_since >= ULONGLONG(_values.DesktopDelay * 1000))
 				{
@@ -1522,8 +1748,25 @@ namespace app
 				continue;
 			}
 
-			if ((_phase == Phase::Spin || _phase == Phase::Lift) && (!isFront || _is_settle_wanted || _IsReached() || IsMenuHost(GetForegroundWindow()) && IsMenuOpen(_list)))
-				_Begin(Phase::Settle);
+			if (isPaused && _phase == Phase::Spin)
+			{
+				QueryPerformanceCounter(&_clock);
+				continue;
+			}
+			if ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000)
+				_start_since = GetTickCount64();
+			if (_start_since && GetTickCount64() - _start_since < 450)
+			{
+				QueryPerformanceCounter(&_clock);
+				Sleep(8);
+				continue;
+			}
+			if (_phase == Phase::Spin)
+			{
+				_Interact();
+				if (_is_settle_wanted)
+					_Begin(Phase::Settle);
+			}
 			_Step();
 		}
 
