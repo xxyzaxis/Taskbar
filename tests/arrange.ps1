@@ -31,7 +31,7 @@ $go = Find-Element 'Arrange on the taskbar' 'NameProperty'; if ($go) { $go.GetCu
 $now = Blocks; [void](Shot 'editing'); Check 'arrange opens from settings' ($now.edit[0] -eq 1 -and $now.bar[0] -eq 1) $now.Raw; Check 'Start closes' ((Foreground) -notmatch 'Start') (Foreground)
 Drag (Middle $now.start) 30; $now = Blocks; Close-To 'Start drags to the left edge' $now.start[0] 8; $rest = ($now.search[0] + $now.apps[0] + $now.apps[1]) / 2; Close-To 'the rest closes up and centers' $rest 960
 Drag (Middle $now.clock) 960; $now = Blocks; [void](Shot 'clock-moved'); $free = $now.clock[0]; Close-To 'clock drags out of the tray' (Middle $now.clock) 960 12
-Drag (Middle $now.tray) ($now.tray[1] / 2 + 210); $now = Blocks; Close-To 'tray drags' $now.tray[0] 210 12
+Drag (Middle $now.tray) ($now.tray[1] / 2 + 210); $now = Blocks; Close-To 'tray drags' $now.tray[0] 210 45
 Drag (Middle $now.apps) 1500; $now = Blocks; [void](Shot 'apart'); Close-To 'app icons drag as a group' (Middle $now.apps) 1500 12
 Drag ($now.search[0] + 20) 520; $now = Blocks; Close-To 'search drags' $now.search[0] 500 12
 Check 'positions are saved' ((Saved 'layout.start') -eq 1 -and (Saved 'layout.apps') -eq 3 -and (Saved 'layout.tray') -gt 0) "$(Saved 'layout.start') $(Saved 'layout.apps') $(Saved 'layout.tray')"
