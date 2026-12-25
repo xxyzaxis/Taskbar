@@ -27,6 +27,9 @@ $desk = [Environment]::GetFolderPath('Desktop'); $maker = New-Object -ComObject 
 Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 9
 Series 'no scene'
+Key 0x5B; Start-Sleep 2; $gear = if ($wide) { 1260, 987 } else { 1162, 985 }; Click $gear[0] $gear[1]; Start-Sleep 1; Click ($left + 70) ($(if ($wide) { 154 } else { 294 }) + 95 + 185); Start-Sleep 2; [void](Shot 'left-open'); Key 0x1B; Start-Sleep 1
+Series 'left open'
+Key 0x5B; Start-Sleep 2; [void](Shot 'reopened'); Key 0x1B; Start-Sleep 1
 Setting 'desktop.style' 1; Start-Sleep 5; Series 'planet'
 Setting 'desktop.style' 2; Start-Sleep 2; Series 'saturn'
 Check 'scene does not slow down Start' ($Found['planet'] -gt 0 -and $Found['planet'] -le $Found['no scene'] + 80 -and $Found['saturn'] -le $Found['no scene'] + 80) "$([int]$Found['planet']) and $([int]$Found['saturn']) ms, $([int]$Found['no scene']) ms without a scene"
