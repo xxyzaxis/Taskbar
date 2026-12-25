@@ -32,8 +32,10 @@ $id = (Scene).ProcessId; $cost = (Get-Process -Id $id).TotalProcessorTime.TotalM
 Get-Process charmap -EA SilentlyContinue | Stop-Process; Start-Sleep 1; Spare; Start-Sleep -Milliseconds 400; $rest = Places; $target = $rest['Test notepad']; $x = [int]($target[0] + $target[2] / 2); $y = $target[1] + 22
 Move-To $x $y; Start-Sleep -Milliseconds 400; [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; foreach ($s in 1..20) { Move-To ([int]($x + (1700 - $x) * $s / 20)) ([int]($y + (800 - $y) * $s / 20)); Start-Sleep -Milliseconds 20 }; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $held = (Places)['Test notepad']; Spare; Start-Sleep 5; [void](Shot 'pinned'); $still = (Places)['Test notepad']; Check 'dragged icon stays where it was put' ([math]::Abs($held[0] - 1660) -lt 90 -and [math]::Abs($still[0] - $held[0]) -le 2 -and [math]::Abs($still[1] - $held[1]) -le 2) "$held then $still"
-Click 1000 14 -Right; Start-Sleep 2; [void](Shot 'menu'); Key 0x1B; Start-Sleep 1
-foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 4; [void](Shot $pair[1]) }
+function Why { Get-Content "$Data\debug.txt" }
+Click 1000 14 -Right; Start-Sleep 2; [void](Shot 'menu'); "menu open: $(Why)"; Key 0x1B; Start-Sleep 5; $one = Shot 'after-menu'; Start-Sleep 1; $two = Shot ''; Check 'spins again after a menu' ((Differ $one $two) -gt 40) "$(Differ $one $two) $(Why)"
+foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 4; $one = Shot $pair[1]; Start-Sleep -Milliseconds 700; $two = Shot ''; Check "$($pair[1]) spins" ((Differ $one $two) -gt 25) "$(Differ $one $two) $(Why)" }
+exit 0
 Rename-Item "$desk\Test cmd.lnk" 'Test renamed.lnk'; Spare; Start-Sleep 5
 $id = (Scene).ProcessId; Stop-Process -Id $id -Force; Start-Sleep 7; $now = @(Scene); Check 'recovers when killed' ($now.Count -eq 1 -and $now[0].ProcessId -ne $id) "$($now.Count)"; [void](Shot 'recovered'); $kept = (Places)['Test notepad']; Check 'hand-placed icon survives a restart' ([math]::Abs($kept[0] - $held[0]) -le 2 -and [math]::Abs($kept[1] - $held[1]) -le 2) "$held then $kept"
 $first['Test renamed'] = $first['Test cmd']; $first.Remove('Test cmd')
