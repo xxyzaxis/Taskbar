@@ -80,9 +80,13 @@ namespace app
 	void Media::Attach(const wuxc::Grid& root, const wux::FrameworkElement& frame, const wux::FrameworkElement& strip, const wux::FrameworkElement& tray)
 	{
 		std::erase_if(_faces, [](const Face& face) { return !face.Root.get(); });
-		for (const auto& face : _faces)
+		for (auto& face : _faces)
 			if (face.Root.get() == root)
+			{
+				face.Strip = winrt::make_weak(strip);
+				face.Tray = winrt::make_weak(tray);
 				return;
+			}
 
 		Face face;
 		face.Root = winrt::make_weak(root);
@@ -308,7 +312,8 @@ namespace app
 		{
 			if (isActive)
 				_Paint(face);
-			face.Body.Visibility(isActive ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+			if (!isActive)
+				face.Body.Visibility(wux::Visibility::Collapsed);
 		}
 		if (isActive)
 			PostMessageW(_window, WM_APP + 6, 0, 0);
@@ -351,10 +356,11 @@ namespace app
 			double high = limit - 8;
 			double blockLeft = clockLeft < 0 ? first : std::min(first, clockLeft);
 			double blockRight = clockLeft < 0 ? last : std::max(last, clockRight);
-			double from = values.MediaPlace == 0 ? low : blockRight + 12;
-			double to = values.MediaPlace == 0 ? blockLeft - 12 : high;
+			int place = values.MediaPlace == 0 && blockLeft - low < 120 ? 2 : values.MediaPlace;
+			double from = place == 0 ? low : blockRight + 12;
+			double to = place == 0 ? blockLeft - 12 : high;
 			double width = std::min(double(values.MediaWidth), to - from);
-			double left = values.MediaPlace == 1 ? to - width : from;
+			double left = place == 1 ? to - width : from;
 			if (values.MediaHold)
 			{
 				width = values.MediaWidth;

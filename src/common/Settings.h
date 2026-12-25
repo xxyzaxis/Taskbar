@@ -94,6 +94,19 @@ namespace app
 		int MonitorCpu = 1;
 		int MonitorMemory = 1;
 		int MonitorPace = 2;
+		int DesktopStyle = 0;
+		int DesktopSpeed = 100;
+		int DesktopSize = 100;
+		int DesktopIcon = 100;
+		int DesktopTilt = 22;
+		int DesktopSide = 0;
+		int DesktopReverse = 0;
+		int DesktopNames = 1;
+		int DesktopBody = 1;
+		int DesktopDelay = 2;
+		int DesktopRate = 60;
+		int DesktopGather = 0;
+		std::wstring DesktopColor = L"#4C8DFF";
 		int TaskbarShift = 0;
 		int TaskbarEdgeLeft = 0;
 		int TaskbarEdgeRight = 0;
@@ -276,6 +289,18 @@ namespace app
 			{ "monitor.cpu", &Settings::MonitorCpu, 0, 1 },
 			{ "monitor.memory", &Settings::MonitorMemory, 0, 1 },
 			{ "monitor.pace", &Settings::MonitorPace, 1, 10 },
+			{ "desktop.style", &Settings::DesktopStyle, 0, 8 },
+			{ "desktop.speed", &Settings::DesktopSpeed, 10, 300 },
+			{ "desktop.size", &Settings::DesktopSize, 40, 150 },
+			{ "desktop.icon", &Settings::DesktopIcon, 60, 180 },
+			{ "desktop.tilt", &Settings::DesktopTilt, 0, 80 },
+			{ "desktop.side", &Settings::DesktopSide, 0, 2 },
+			{ "desktop.reverse", &Settings::DesktopReverse, 0, 1 },
+			{ "desktop.names", &Settings::DesktopNames, 0, 1 },
+			{ "desktop.body", &Settings::DesktopBody, 0, 1 },
+			{ "desktop.delay", &Settings::DesktopDelay, 1, 30 },
+			{ "desktop.rate", &Settings::DesktopRate, 30, 60 },
+			{ "desktop.gather", &Settings::DesktopGather, 0, 1000000 },
 			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
 			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },
 			{ "taskbar.edgeright", &Settings::TaskbarEdgeRight, 0, 600 },
@@ -319,6 +344,7 @@ namespace app
 		static const std::vector<TextField> fields{
 			{ "start.color", &Settings::StartColor, true },
 			{ "island.color", &Settings::IslandColor, true },
+			{ "desktop.color", &Settings::DesktopColor, true },
 			{ "outline.color", &Settings::OutlineColor, true },
 			{ "accent.color", &Settings::Accent, true },
 			{ "clock.font", &Settings::ClockFont, false },

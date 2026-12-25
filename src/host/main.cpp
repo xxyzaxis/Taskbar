@@ -19,6 +19,7 @@
 #include "../common/Settings.h"
 #include "Version.h"
 #include "Update.h"
+#include "Desktop.h"
 
 using namespace app;
 
@@ -535,6 +536,38 @@ namespace
 		bool IsInstalling = false;
 		bool IsInstallWaiting = false;
 		std::string Available;
+		HANDLE Scene = nullptr;
+		std::vector<ULONGLONG> SceneExits;
+
+		void RunScene()
+		{
+			if (Scene)
+				return;
+			if (!Values.Enabled || !Values.DesktopStyle)
+			{
+				if (GetFileAttributesW((BaseFolder() + L"\\data\\desktop-original.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
+					if (HANDLE process = Launch(OwnPath(), L"--desktop-restore"))
+						CloseHandle(process);
+				return;
+			}
+			Scene = Launch(OwnPath(), L"--desktop " + std::to_wstring(GetCurrentProcessId()));
+		}
+
+		void OnScene()
+		{
+			DWORD code = 0;
+			GetExitCodeProcess(Scene, &code);
+			CloseHandle(Scene);
+			Scene = nullptr;
+			if (code)
+				Log(L"desktop scene exited " + std::to_wstring(code));
+
+			ULONGLONG now = GetTickCount64();
+			std::erase_if(SceneExits, [&](ULONGLONG time) { return now - time > 120000; });
+			if (code && code != 3)
+				SceneExits.push_back(now);
+			SetTimer(Window, 4, SceneExits.size() < 4 ? 1500 : 60000, nullptr);
+		}
 
 		void RunWorker(bool isInstalling)
 		{
@@ -700,7 +733,10 @@ namespace
 
 			bool isEnabling = next.Enabled && !Values.Enabled;
 			bool isDisabling = !next.Enabled && Values.Enabled;
+			if (next.DesktopStyle != Values.DesktopStyle)
+				SceneExits.clear();
 			Values = next;
+			RunScene();
 			if (ApplyNative(Values) || isDisabling)
 				RequestRenewal();
 			ApplyStartup(Values);
@@ -724,6 +760,11 @@ namespace
 			background.Renew();
 		else if (message == WM_TIMER && first == 3)
 			background.CheckOnTime();
+		else if (message == WM_TIMER && first == 4)
+		{
+			KillTimer(window, 4);
+			background.RunScene();
+		}
 		else if (message == WM_TIMER)
 		{
 			if (--background.Searches <= 0)
@@ -805,6 +846,7 @@ namespace
 			background.RequestRenewal();
 		ApplyStartup(background.Values);
 		background.Schedule();
+		SetTimer(background.Window, 4, 2500, nullptr);
 		Log(L"background started " APP_VERSION);
 		DeleteFileW((BaseFolder() + L"\\update\\Setup.exe").c_str());
 		PublishUpdate("none", "");
@@ -812,8 +854,8 @@ namespace
 
 		while (true)
 		{
-			HANDLE handles[5]{ change };
-			int indexes[5]{ -1 };
+			HANDLE handles[6]{ change };
+			int indexes[6]{ -1 };
 			DWORD count = 1;
 			for (int index = 0; index < 3; index++)
 				if (background.Items[index].Process)
@@ -827,6 +869,11 @@ namespace
 				handles[count] = background.Worker;
 				indexes[count++] = 3;
 			}
+			if (background.Scene)
+			{
+				handles[count] = background.Scene;
+				indexes[count++] = 4;
+			}
 
 			DWORD signal = MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 			if (signal == WAIT_OBJECT_0)
@@ -838,6 +885,8 @@ namespace
 			}
 			else if (signal > WAIT_OBJECT_0 && signal < WAIT_OBJECT_0 + count && indexes[signal - WAIT_OBJECT_0] == 3)
 				background.OnWorker();
+			else if (signal > WAIT_OBJECT_0 && signal < WAIT_OBJECT_0 + count && indexes[signal - WAIT_OBJECT_0] == 4)
+				background.OnScene();
 			else if (signal > WAIT_OBJECT_0 && signal < WAIT_OBJECT_0 + count)
 				background.OnExit(indexes[signal - WAIT_OBJECT_0]);
 
@@ -861,7 +910,14 @@ namespace
 		{
 			HANDLE mutex = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, L"Local\\TaskbarStart.Background");
 			if (!mutex && GetLastError() == ERROR_FILE_NOT_FOUND)
-				return true;
+			{
+				HANDLE scene = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TaskbarStart.Desktop");
+				if (!scene)
+					return true;
+				CloseHandle(scene);
+				Sleep(100);
+				continue;
+			}
 			if (HANDLE held = mutex)
 			{
 				if (WaitForSingleObject(held, 0) != WAIT_TIMEOUT)
@@ -1133,6 +1189,7 @@ namespace
 		Sleep(1200);
 		if (!StopBackground())
 			return 5;
+		RestoreDesktop(BaseFolder() + L"\\data");
 		ApplyNative(settings);
 		ApplyStartup(settings);
 		RestartShell();
@@ -1190,6 +1247,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		return Inject(wcstoul(arguments[1].c_str(), nullptr, 10));
 	if (has(L"--background"))
 		return RunBackground();
+	if (has(L"--desktop"))
+		return RunDesktop(BaseFolder() + L"\\data", arguments.size() == 2 ? wcstoul(arguments[1].c_str(), nullptr, 10) : 0);
+	if (has(L"--desktop-restore"))
+		return RestoreDesktop(BaseFolder() + L"\\data");
 	if (has(L"--off"))
 	{
 		SetEnabled(0);

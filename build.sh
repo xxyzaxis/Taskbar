@@ -43,7 +43,7 @@ for arch in ${ARCHS:-x86_64 aarch64}; do
 HEADER
 	cp src/host/{App.rc,App.ico,App.manifest} "$out/"
 	(cd "$out" && "$zig" rc /:auto-includes gnu App.rc App.res)
-	"$zig" c++ "${flags[@]}" -s -municode -Wl,--subsystem,windows -I "$out" src/host/main.cpp "$out/App.res" -o "$target/Setup-$label.exe" \
+	"$zig" c++ "${flags[@]}" -s -municode -Wl,--subsystem,windows -I "$out" src/host/main.cpp src/host/Desktop.cpp "$out/App.res" -o "$target/Setup-$label.exe" \
 		-lole32 -luuid -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lcomctl32 -lpsapi
 	rm -f "$target"/*.pdb
 	python3 - "$target/Setup-$label.exe" <<'CHECK'

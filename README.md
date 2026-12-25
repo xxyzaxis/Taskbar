@@ -26,6 +26,10 @@ Everything here is under **Actions** in the settings and off by default.
 
 Open **Layout**, **Arrange on the taskbar** to drag Start, Search, Task view, Widgets, app icons, the clock, the tray and both widgets along the taskbar. Items snap to the center, the edges and each other. Hold Shift to place freely, double-click an item to put it back, and press Esc when done. **Exact position** sets the same positions with numbers.
 
+## Desktop scenes
+
+Open **Desktop** and pick a template to turn your desktop icons into a planet, Saturn, a solar system, a globe, a galaxy, an atom, a carousel or a helix. The scene moves only while the desktop is in focus. Reach for an icon and everything settles into place, so opening, dragging, renaming and right-clicking work as usual. Icons you drag stay where you put them. Turning it off restores the positions from before.
+
 ## Music widget
 
 Turn on **Actions**, **Show music widget** to see the current song on the taskbar with album art and playback buttons. Click it for a larger card with a seek bar. It works with any app that appears in the Windows media controls, such as Spotify or a browser. It can sit at the left edge, beside the tray, or beside the app icons.

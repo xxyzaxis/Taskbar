@@ -23,7 +23,7 @@ namespace app
 		void Apply();
 		void Wake();
 		void CheckIdle();
-		double PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit);
+		double PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last);
 		void Update(const wux::FrameworkElement& strip, const wuxc::Grid& root, const wux::FrameworkElement& tray, const std::vector<Spot>& spots, double space);
 		void Hide(const wux::FrameworkElement& strip);
 		std::wstring Describe() const;
@@ -44,6 +44,7 @@ namespace app
 		};
 
 		Board& _Board(const wux::FrameworkElement& strip, const wuxc::Grid& root);
+		void _Clear(Board& board);
 		void _BuildCover(Board& board);
 		void _PlaceIslands(Board& board);
 		void _PlaceHandles(Board& board);

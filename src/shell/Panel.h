@@ -1,5 +1,6 @@
 #pragma once
 #include "Shell.h"
+#include "../common/Scene.h"
 
 namespace app
 {
@@ -30,11 +31,21 @@ namespace app
 		void _Color(const wchar_t* label, std::wstring Settings::* member, const std::vector<std::wstring>& swatches);
 		void _Action(const wchar_t* label, const wchar_t* caption, std::function<void()> action);
 		void _Preview();
+		void _Gallery();
+		void _Animate();
 		void _Update(const std::function<void(Settings&)>& change);
 		wuxm::SolidColorBrush _Ink(uint8_t alpha) const;
 
 		Shell* _shell;
 		int _page = 0;
+		struct Card
+		{
+			int Style = 0;
+			std::vector<wuxs::Rectangle> Dots;
+		};
+
+		std::vector<Card> _cards;
+		wux::DispatcherTimer _timer{ nullptr };
 		int _block = 0;
 		std::map<std::wstring, bool> _sections;
 		bool _is_copied = false;

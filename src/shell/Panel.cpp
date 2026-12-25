@@ -152,7 +152,7 @@ namespace app
 			wux::Automation::AutomationProperties::SetAutomationId(button, L"StyleUpdate");
 			button.Click(Guard([this](auto&&, auto&&)
 			{
-				_page = 7;
+				_page = 8;
 				Open();
 			}));
 			wuxc::Grid::SetColumnSpan(button, 16);
@@ -255,6 +255,8 @@ namespace app
 		_Paint();
 		Show(_page);
 
+		if (_timer && _page == 5)
+			_timer.Start();
 		if (_shell->IsMotion(&Settings::MotionSections))
 			motion::Enter(_root, { 28.f * _shell->Values.MotionIntensity / 100, 0, 0 }, 1, 320, 0, _shell->Values.MotionSpeed / 100.f);
 	}
@@ -350,12 +352,12 @@ namespace app
 
 	void Panel::Show(int page)
 	{
-		const wchar_t* names[] = { L"Start menu", L"Taskbar", L"Layout", L"Clock", L"Widgets", L"Actions", L"Motion", L"General" };
+		const wchar_t* names[] = { L"Start menu", L"Taskbar", L"Layout", L"Clock", L"Widgets", L"Desktop", L"Actions", L"Motion", L"General" };
 		bool isChanged = page != _page;
 		_page = page;
 
 		_rail.Children().Clear();
-		for (int index = 0; index < 8; index++)
+		for (int index = 0; index < 9; index++)
 		{
 			wuxc::TextBlock label;
 			label.Text(names[index]);
@@ -591,6 +593,32 @@ namespace app
 		}
 		else if (page == 5)
 		{
+			bool isOn = values.DesktopStyle;
+			_Section(L"Icon scene");
+			_Gallery();
+			_Section(L"Look", isOn);
+			_Slider(L"Size", &Settings::DesktopSize, 40, 150, 5, L"%", isOn);
+			_Slider(L"Icon size", &Settings::DesktopIcon, 60, 180, 5, L"%", isOn);
+			_Slider(L"Tilt", &Settings::DesktopTilt, 0, 80, 2, L"\u00B0", isOn);
+			_Choice(L"Place", &Settings::DesktopSide, { { 0, L"Center" }, { 1, L"Left" }, { 2, L"Right" } }, isOn);
+			_Color(L"Color", &Settings::DesktopColor, { L"#4C8DFF", L"#E8B26A", L"#E0604C", L"#5FBF8F", L"#A779E9" });
+			_Toggle(L"Draw the planet and orbits", &Settings::DesktopBody, false, isOn);
+			_Toggle(L"Icon names while moving", &Settings::DesktopNames, false, isOn);
+			_Section(L"Movement");
+			_Slider(L"Speed", &Settings::DesktopSpeed, 10, 300, 10, L"%", isOn);
+			_Choice(L"Direction", &Settings::DesktopReverse, { { 0, L"Normal" }, { 1, L"Reversed" } }, isOn);
+			_Choice(L"Start moving after", &Settings::DesktopDelay, { { 1, L"1 second" }, { 2, L"2 seconds" }, { 4, L"4 seconds" }, { 8, L"8 seconds" }, { 15, L"15 seconds" } }, isOn);
+			_Choice(L"Frame rate", &Settings::DesktopRate, { { 60, L"Full screen rate" }, { 30, L"Half, saves power" } }, isOn);
+			_Section(L"Icons");
+			_Action(L"Bring moved icons back into the scene", L"Icons you drag by hand stay where you put them until you do this", [this] { _Update([](Settings& next) { next.DesktopGather++; }); });
+			_Action(L"Turn off and put icons back", L"Restores the positions from before you turned this on", [this]
+			{
+				_Update([](Settings& next) { next.DesktopStyle = 0; });
+				Show(_page);
+			});
+		}
+		else if (page == 6)
+		{
 			std::vector<std::pair<int, std::wstring>> scrolls{ { 0, L"Nothing" }, { 1, L"Change volume" }, { 2, L"Switch virtual desktop" }, { 3, L"Switch window" } };
 			std::vector<std::pair<int, std::wstring>> actions{ { 0, L"Nothing" }, { 1, L"Show desktop" }, { 2, L"Task Manager" }, { 3, L"Mute" }, { 4, L"Play or pause" }, { 5, L"Next track" }, { 6, L"Previous track" }, { 7, L"Task view" }, { 8, L"Screenshot" }, { 9, L"File Explorer" }, { 10, L"Windows settings" }, { 11, L"Lock" }, { 12, L"Quick settings" }, { 13, L"Clipboard history" }, { 14, L"Power user menu" } };
 
@@ -603,7 +631,7 @@ namespace app
 			_Choice(L"Double-click", &Settings::DoubleClick, actions);
 			_Choice(L"Middle-click", &Settings::MiddleClick, actions);
 		}
-		else if (page == 6)
+		else if (page == 7)
 		{
 			bool isOn = values.Motion;
 			_Section(L"Animation");
@@ -738,7 +766,7 @@ namespace app
 	void Panel::_Section(const wchar_t* title, bool isOpen)
 	{
 		std::wstring key = std::to_wstring(_page) + title;
-		isOpen = isOpen || !_body.Children().Size() || _page == 7;
+		isOpen = isOpen || !_body.Children().Size() || _page == 8;
 		if (auto found = _sections.find(key); found != _sections.end())
 			isOpen = found->second;
 
@@ -770,19 +798,161 @@ namespace app
 		_group = wuxc::StackPanel();
 		_group.Visibility(isOpen ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 		_group.Margin({ 0, 0, 0, 8 });
-		head.Click(Guard([this, key, label, arrow, head, group = _group](auto&&, auto&&)
+		head.Click(Guard([this, key, label, arrow, weak = winrt::make_weak(head), group = _group](auto&&, auto&&)
 		{
 			bool isShown = group.Visibility() == wux::Visibility::Collapsed;
 			_sections[key] = isShown;
 			group.Visibility(isShown ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 			label.Foreground(_Ink(isShown ? 255 : 190));
 			arrow.Glyph(isShown ? L"\uE70E" : L"\uE70D");
-			wux::Automation::AutomationProperties::SetItemStatus(head, isShown ? L"Expanded" : L"Collapsed");
+			if (auto owner = weak.get())
+				wux::Automation::AutomationProperties::SetItemStatus(owner, isShown ? L"Expanded" : L"Collapsed");
 			if (isShown && _shell->IsMotion(&Settings::MotionSections))
 				motion::Enter(group, { 0, -8.f * _shell->Values.MotionIntensity / 100, 0 }, 1, 200, 0, _shell->Values.MotionSpeed / 100.f);
 		}));
 		_body.Children().Append(head);
 		_body.Children().Append(_group);
+	}
+
+	void Panel::_Gallery()
+	{
+		_cards.clear();
+		wuxc::VariableSizedWrapGrid grid;
+		grid.Orientation(wuxc::Orientation::Horizontal);
+		grid.ItemWidth(132);
+		grid.ItemHeight(112);
+		grid.Margin({ -4, 4, -12, 4 });
+		auto accent = AccentColor(_shell->Values);
+		auto body = ParseColor(_shell->Values.DesktopColor, 255);
+
+		for (int style = 0; style < SceneCount; style++)
+		{
+			wuxc::Canvas area;
+			area.Width(108);
+			area.Height(68);
+			Card card;
+			card.Style = style;
+			double size = SceneBody(style) * 31;
+			if (size > 1)
+			{
+				wuxs::Ellipse ball;
+				ball.Width(size * 2);
+				ball.Height(size * 2);
+				wuxm::LinearGradientBrush shade;
+				shade.StartPoint({ .2f, .1f });
+				shade.EndPoint({ .85f, .95f });
+				wuxm::GradientStop light;
+				light.Color(body);
+				wuxm::GradientStop dark;
+				dark.Color({ uint8_t(style == SceneGlobe ? 40 : 255), uint8_t(body.R / 5), uint8_t(body.G / 5), uint8_t(body.B / 5) });
+				dark.Offset(1);
+				if (style == SceneGlobe)
+					light.Color({ 90, body.R, body.G, body.B });
+				shade.GradientStops().Append(light);
+				shade.GradientStops().Append(dark);
+				ball.Fill(shade);
+				wuxc::Canvas::SetLeft(ball, 54 - size);
+				wuxc::Canvas::SetTop(ball, 34 - size);
+				wuxc::Canvas::SetZIndex(ball, 100);
+				area.Children().Append(ball);
+			}
+			int count = style == SceneOff ? 8 : style == SceneAtom ? 9 : style == SceneCarousel ? 10 : 14;
+			for (int index = 0; index < count; index++)
+			{
+				wuxs::Rectangle dot;
+				dot.Name(L"StyleDot");
+				dot.Width(7);
+				dot.Height(7);
+				dot.RadiusX(2);
+				dot.RadiusY(2);
+				dot.Fill(style == SceneOff ? _Ink(90) : wuxm::SolidColorBrush(index % 3 == 0 ? accent : _Ink(index % 3 == 1 ? 235 : 170).Color()));
+				dot.RenderTransformOrigin({ .5f, .5f });
+				dot.RenderTransform(wuxm::CompositeTransform());
+				if (style == SceneOff)
+				{
+					wuxc::Canvas::SetLeft(dot, 8 + 13 * (index / 4));
+					wuxc::Canvas::SetTop(dot, 6 + 15 * (index % 4));
+				}
+				area.Children().Append(dot);
+				card.Dots.push_back(dot);
+			}
+			if (style != SceneOff)
+				_cards.push_back(card);
+
+			wuxc::TextBlock label;
+			label.Text(SceneName(style));
+			label.FontFamily(TextFont());
+			label.FontSize(12);
+			label.Foreground(_Ink(style == _shell->Values.DesktopStyle ? 255 : 170));
+			label.HorizontalAlignment(wux::HorizontalAlignment::Center);
+			wuxc::StackPanel stack;
+			stack.Spacing(4);
+			stack.Children().Append(area);
+			stack.Children().Append(label);
+
+			wuxc::Button button;
+			button.Width(124);
+			button.Height(104);
+			button.Padding({});
+			button.Content(stack);
+			FlattenButton(button, _Ink(255).Color());
+			bool isChosen = style == _shell->Values.DesktopStyle;
+			button.Background(_Ink(isChosen ? 22 : 9));
+			button.BorderThickness(wux::ThicknessHelper::FromUniformLength(1.5));
+			auto edge = isChosen ? wuxm::SolidColorBrush(accent) : _Ink(0);
+			button.BorderBrush(edge);
+			for (auto name : { L"ButtonBorderBrush", L"ButtonBorderBrushPointerOver", L"ButtonBorderBrushPressed" })
+				button.Resources().Insert(winrt::box_value(name), edge);
+			wux::Automation::AutomationProperties::SetName(button, SceneName(style));
+			button.Click(Guard([this, style](auto&&, auto&&)
+			{
+				_Update([&](Settings& next) { next.DesktopStyle = style; });
+				_shell->Defer([this] { Show(_page); });
+			}));
+			grid.Children().Append(button);
+		}
+		_group.Children().Append(grid);
+		_Animate();
+
+		if (!_timer)
+		{
+			_timer = wux::DispatcherTimer();
+			_timer.Interval(std::chrono::milliseconds(33));
+			_timer.Tick(Guard([this](auto&&, auto&&)
+			{
+				auto window = wux::Window::Current();
+				if (!_is_open || _page != 5)
+					return _timer.Stop();
+				bool isSeen = window && window.Visible();
+				_timer.Interval(std::chrono::milliseconds(isSeen ? 33 : 400));
+				if (isSeen)
+					_Animate();
+			}));
+		}
+		_timer.Start();
+	}
+
+	void Panel::_Animate()
+	{
+		const auto& values = _shell->Values;
+		double time = GetTickCount64() / 1000.0 * .8 * values.DesktopSpeed / 100 * (values.DesktopReverse ? -1 : 1);
+		for (auto& card : _cards)
+		{
+			auto points = ScenePlace(card.Style, int(card.Dots.size()), time, values.DesktopTilt);
+			double wide = 47 / SceneReach(card.Style);
+			for (size_t index = 0; index < points.size(); index++)
+			{
+				auto shift = card.Dots[index].RenderTransform().as<wuxm::CompositeTransform>();
+				double scale = SceneScale(points[index].Z);
+				bool isRound = card.Style == ScenePlanet || card.Style == SceneGlobe || card.Style == SceneAtom;
+				shift.TranslateX(50.5 + points[index].X * (isRound ? std::min(31.0, wide) : wide));
+				shift.TranslateY(30.5 + points[index].Y * 31);
+				shift.ScaleX(scale);
+				shift.ScaleY(scale);
+				card.Dots[index].Opacity(.45 + .55 * (points[index].Z + 1) / 2);
+				wuxc::Canvas::SetZIndex(card.Dots[index], 100 + int(points[index].Z * 50) + (points[index].Z >= 0 ? 1 : -1));
+			}
+		}
 	}
 
 	void Panel::_List(const wchar_t* label, const wchar_t* hint, const std::vector<std::wstring>& items, int selected, std::function<void(int)> action)

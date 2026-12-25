@@ -27,6 +27,9 @@ namespace app
 
 	Arrange::Board& Arrange::_Board(const wux::FrameworkElement& strip, const wuxc::Grid& root)
 	{
+		for (auto& board : _boards)
+			if (!board.Strip.get() && board.Root.get())
+				_Clear(board);
 		std::erase_if(_boards, [](const Board& board) { return !board.Strip.get() || !board.Root.get(); });
 		for (auto& board : _boards)
 			if (board.Strip.get() == strip)
@@ -51,8 +54,25 @@ namespace app
 			board.Monitor.Children().Append(wuxc::TextBlock());
 		root.Children().Append(board.Monitor);
 
+		_is_idle = false;
 		_boards.push_back(board);
 		return _boards.back();
+	}
+
+	void Arrange::_Clear(Board& board)
+	{
+		try
+		{
+			auto root = board.Root.get();
+			uint32_t index = 0;
+			if (root && root.Children().IndexOf(board.Monitor, index))
+				root.Children().RemoveAt(index);
+			if (root && board.Cover && root.Children().IndexOf(board.Cover, index))
+				root.Children().RemoveAt(index);
+		}
+		catch (...)
+		{
+		}
 	}
 
 	void Arrange::Apply()
@@ -60,6 +80,10 @@ namespace app
 		const auto& values = _shell->Values;
 		if (_is_editing && !values.Enabled)
 			Stop();
+		if (!values.Enabled)
+			for (const auto& board : _boards)
+				if (auto strip = board.Strip.get())
+					Hide(strip);
 
 		if (values.Enabled && values.MonitorWidget)
 		{
@@ -101,22 +125,37 @@ namespace app
 		bool isLight = WindowsMode(values) == 1;
 		for (auto& board : _boards)
 		{
-			auto first = board.Monitor.Children().GetAt(0).as<wuxc::TextBlock>();
-			auto second = board.Monitor.Children().GetAt(1).as<wuxc::TextBlock>();
-			first.Text(winrt::hstring(L"CPU  " + std::to_wstring(_cpu) + L"%"));
-			second.Text(winrt::hstring(L"RAM  " + std::to_wstring(_memory) + L"%"));
-			Dress(first, 12, 255, isLight);
-			Dress(second, 12, values.MonitorCpu ? 170 : 255, isLight);
-			first.Visibility(values.MonitorCpu ? wux::Visibility::Visible : wux::Visibility::Collapsed);
-			second.Visibility(values.MonitorMemory ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+			try
+			{
+				auto first = board.Monitor.Children().GetAt(0).as<wuxc::TextBlock>();
+				auto second = board.Monitor.Children().GetAt(1).as<wuxc::TextBlock>();
+				auto write = [](const wuxc::TextBlock& block, const std::wstring& text)
+				{
+					if (block.Text() != text)
+						block.Text(winrt::hstring(text));
+				};
+				write(first, L"CPU  " + std::to_wstring(_cpu) + L"%");
+				write(second, L"RAM  " + std::to_wstring(_memory) + L"%");
+				int shade = isLight + values.MonitorCpu * 2 + values.MonitorMemory * 4;
+				if (winrt::unbox_value_or<int>(board.Monitor.Tag(), -1) == shade)
+					continue;
+				board.Monitor.Tag(winrt::box_value(shade));
+				Dress(first, 12, 255, isLight);
+				Dress(second, 12, values.MonitorCpu ? 170 : 255, isLight);
+				first.Visibility(values.MonitorCpu ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+				second.Visibility(values.MonitorMemory ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+			}
+			catch (...)
+			{
+			}
 		}
 	}
 
-	double Arrange::PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit)
+	double Arrange::PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last)
 	{
 		const auto& values = _shell->Values;
 		auto& board = _Board(strip, root);
-		bool isShown = values.Enabled && values.MonitorWidget && (values.MonitorCpu || values.MonitorMemory);
+		bool isShown = values.Enabled && values.MonitorWidget && (values.MonitorCpu || values.MonitorMemory) && (values.MonitorHold || limit - 80 > last);
 		auto visibility = isShown ? wux::Visibility::Visible : wux::Visibility::Collapsed;
 		if (board.Monitor.Visibility() != visibility)
 		{
@@ -206,6 +245,7 @@ namespace app
 			wuxc::Grid::SetRowSpan(island, 16);
 			host.Children().InsertAt(index, island);
 			board.Islands.push_back(island);
+			_is_idle = false;
 		}
 
 		auto color = ParseColor(values.IslandColor.empty() ? L"#000000" : values.IslandColor, uint8_t(values.IslandOpacity * 255 / 100));
@@ -246,11 +286,16 @@ namespace app
 		if (!_shell->Values.Enabled)
 			return;
 
-		wchar_t name[64]{};
-		wchar_t title[64]{};
-		GetClassNameW(GetForegroundWindow(), name, 64);
-		GetWindowTextW(GetForegroundWindow(), title, 64);
-		if (wcscmp(name, L"Windows.UI.Core.CoreWindow") == 0 && (wcscmp(title, L"Start") == 0 || wcscmp(title, L"Search") == 0))
+		DWORD id = 0;
+		GetWindowThreadProcessId(GetForegroundWindow(), &id);
+		wchar_t path[1024]{};
+		DWORD size = 1024;
+		if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id))
+		{
+			QueryFullProcessImageNameW(process, 0, path, &size);
+			CloseHandle(process);
+		}
+		if (wcsstr(path, L"StartMenuExperienceHost") || wcsstr(path, L"SearchHost"))
 		{
 			INPUT keys[2]{};
 			for (auto& key : keys)
@@ -279,19 +324,33 @@ namespace app
 		if (!_is_editing)
 			return;
 
+		if (std::exchange(_held, -1) >= 0 && _is_moved)
+			_shell->Commit(_shell->Values);
 		_is_editing = false;
 		KillTimer(_window, 13);
-		if (_bar)
-			_bar.Hide();
+		for (auto& board : _boards)
+			try
+			{
+				if (board.Cover)
+					board.Cover.Visibility(wux::Visibility::Collapsed);
+			}
+			catch (...)
+			{
+			}
+		try
+		{
+			if (_bar)
+				_bar.Hide();
+		}
+		catch (...)
+		{
+		}
 		_bar = nullptr;
 		_note = nullptr;
 		wchar_t name[64]{};
 		GetClassNameW(_front, name, 64);
 		SetForegroundWindow(IsWindow(_front) && !wcsstr(name, L"TrayWnd") ? _front : GetShellWindow());
 		_front = nullptr;
-		for (auto& board : _boards)
-			if (board.Cover)
-				board.Cover.Visibility(wux::Visibility::Collapsed);
 		PostMessageW(_window, WM_APP + 6, 0, 0);
 	}
 
@@ -532,7 +591,11 @@ namespace app
 	void Arrange::_PlaceHandles(Board& board)
 	{
 		if (!_is_editing)
+		{
+			if (board.Cover && board.Cover.Visibility() == wux::Visibility::Visible)
+				board.Cover.Visibility(wux::Visibility::Collapsed);
 			return;
+		}
 		if (!board.Cover)
 			_BuildCover(board);
 
@@ -567,6 +630,8 @@ namespace app
 			for (const auto& spot : board.Spots)
 				if (spot.Kind == kind)
 					width = spot.Width;
+			if (auto tray = kind == BlockTray ? board.Tray.get() : nullptr)
+				width = tray.ActualWidth();
 
 			double space = board.Space;
 			double guide = -1;
@@ -641,6 +706,7 @@ namespace app
 
 		_is_idle = isIdle;
 		for (auto& board : _boards)
+		try
 		{
 			std::vector<wux::FrameworkElement> parts{ board.Strip.get(), board.Tray.get(), board.Monitor };
 			parts.insert(parts.end(), board.Islands.begin(), board.Islands.end());
@@ -679,6 +745,9 @@ namespace app
 				wuxm::Animation::Storyboard::SetTargetProperty(fade, L"Opacity");
 				story.Begin();
 			}
+		}
+		catch (...)
+		{
 		}
 	}
 }

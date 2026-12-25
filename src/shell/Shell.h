@@ -132,7 +132,7 @@ namespace app
 		void _AttachMedia();
 		wuxc::Grid _FindRoot(const wux::FrameworkElement& strip) const;
 		void _Shift(const wux::FrameworkElement& element, double x);
-		void _CenterClock(const wux::FrameworkElement& time);
+		void _CenterClock(const wux::FrameworkElement& strip, const wux::FrameworkElement& tray, const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
 		void _PlaceSearchIcon(const wux::FrameworkElement& label);
 		void _PlaceStart(const wux::FrameworkElement& element);
