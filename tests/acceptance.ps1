@@ -51,11 +51,11 @@ Check 'Start footer has no divider' ([Pixels]::Black($image, $left + 60, $top + 
 
 Click $gear[0] $gear[1]; Start-Sleep 1; $before = Shot 'styled-panel'
 Click ($left + 70) ($top + 95 + 37); Start-Sleep 1; [void](Shot 'styled-panel-taskbar')
-Click ($left + $width - 60) ($top + 118); Start-Sleep 1
+Click ($left + $width - 60) ($top + 134); Start-Sleep 1
 Check 'panel toggle saves' ((Get-Content $Ini) -contains 'taskbar.transparent=0')
-Click ($left + $width - 60) ($top + 118); Start-Sleep 1
+Click ($left + $width - 60) ($top + 134); Start-Sleep 1
 Check 'panel toggle saves back' ((Get-Content $Ini) -contains 'taskbar.transparent=1')
-Click ($left + 70) ($top + 95 + 74); Start-Sleep 1; [void](Shot 'styled-panel-clock')
+Click ($left + 70) ($top + 95 + 111); Start-Sleep 1; [void](Shot 'styled-panel-clock')
 Click ($left + 42) ($top + 38); Start-Sleep 1; $image = Shot 'styled-panel-closed'
 Check 'panel closes to Start' ([Pixels]::Same($image, $before, $left, $top, $width, $height) -lt .99)
 Key 0x1B; Start-Sleep 1

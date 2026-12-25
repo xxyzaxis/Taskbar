@@ -22,6 +22,10 @@ Everything here is under **Actions** in the settings and off by default.
 - Hide the hidden icons arrow or the notification bell.
 - Switch Windows' own options: labels, End task, badges, flashing, seconds in the clock, and the show desktop corner.
 
+## Arrange mode
+
+Open **Layout**, **Arrange on the taskbar** to drag Start, Search, Task view, Widgets, app icons, the clock, the tray and both widgets along the taskbar. Items snap to the center, the edges and each other. Hold Shift to place freely, double-click an item to put it back, and press Esc when done. **Exact position** sets the same positions with numbers.
+
 ## Music widget
 
 Turn on **Actions**, **Show music widget** to see the current song on the taskbar with album art and playback buttons. Click it for a larger card with a seek bar. It works with any app that appears in the Windows media controls, such as Spotify or a browser. It can sit at the left edge, beside the tray, or beside the app icons.

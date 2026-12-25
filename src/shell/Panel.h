@@ -20,7 +20,8 @@ namespace app
 		void _Place(const wux::FrameworkElement& power, const wuxc::Panel& strip);
 		void _AttachUpdate(const wuxc::Panel& strip);
 		void _Paint();
-		void _Section(const wchar_t* title);
+		void _Section(const wchar_t* title, bool isOpen = false);
+		void _List(const wchar_t* label, const wchar_t* hint, const std::vector<std::wstring>& items, int selected, std::function<void(int)> action);
 		void _Row(const std::wstring& label, const wux::FrameworkElement& control, bool isEnabled = true);
 		void _Toggle(const wchar_t* label, int Settings::* member, bool isRefreshing = false, bool isEnabled = true);
 		void _Slider(const wchar_t* label, int Settings::* member, int low, int high, int step, const wchar_t* unit, bool isEnabled = true);
@@ -34,6 +35,8 @@ namespace app
 
 		Shell* _shell;
 		int _page = 0;
+		int _block = 0;
+		std::map<std::wstring, bool> _sections;
 		bool _is_copied = false;
 		bool _is_open = false;
 		winrt::weak_ref<wuxc::Button> _entry;
@@ -41,6 +44,7 @@ namespace app
 		wuxc::Grid _root{ nullptr };
 		wuxc::StackPanel _rail{ nullptr };
 		wuxc::StackPanel _body{ nullptr };
+		wuxc::StackPanel _group{ nullptr };
 		wuxc::ScrollViewer _scroll{ nullptr };
 		wuxc::StackPanel _sample{ nullptr };
 		wuxc::TextBlock _time{ nullptr };

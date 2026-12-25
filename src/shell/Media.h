@@ -16,7 +16,7 @@ namespace app
 		void Attach(const wuxc::Grid& root, const wux::FrameworkElement& frame, const wux::FrameworkElement& strip, const wux::FrameworkElement& tray);
 		void Apply();
 		void Refresh();
-		void Place(double first, double last, double clockLeft, double clockRight);
+		std::pair<double, double> Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit);
 		void Tick();
 		void CommitSeek();
 		std::wstring Describe() const;

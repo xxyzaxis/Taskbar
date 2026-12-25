@@ -152,7 +152,7 @@ namespace app
 			wux::Automation::AutomationProperties::SetAutomationId(button, L"StyleUpdate");
 			button.Click(Guard([this](auto&&, auto&&)
 			{
-				_page = 5;
+				_page = 7;
 				Open();
 			}));
 			wuxc::Grid::SetColumnSpan(button, 16);
@@ -350,12 +350,12 @@ namespace app
 
 	void Panel::Show(int page)
 	{
-		const wchar_t* names[] = { L"Appearance", L"Taskbar", L"Clock", L"Motion", L"Actions", L"General" };
+		const wchar_t* names[] = { L"Start menu", L"Taskbar", L"Layout", L"Clock", L"Widgets", L"Actions", L"Motion", L"General" };
 		bool isChanged = page != _page;
 		_page = page;
 
 		_rail.Children().Clear();
-		for (int index = 0; index < 6; index++)
+		for (int index = 0; index < 8; index++)
 		{
 			wuxc::TextBlock label;
 			label.Text(names[index]);
@@ -383,7 +383,7 @@ namespace app
 
 		if (page == 0)
 		{
-			_Section(L"Start menu");
+			_Section(L"Background");
 			_Color(L"Background", &Settings::StartColor, { L"#000000", L"#0B0B0D", L"#0A1016", L"#120C16", L"#F3F3F3" });
 			_Slider(L"Opacity", &Settings::StartOpacity, 0, 100, 5, L"%");
 			_Toggle(L"Blur behind", &Settings::StartBlur);
@@ -395,35 +395,108 @@ namespace app
 			_Color(L"Outline color", &Settings::OutlineColor, { L"", L"#4CC2FF", L"#6CCB5F", L"#FF99A4", L"#C38BFF" });
 			_Slider(L"Outline strength", &Settings::OutlineStrength, 5, 100, 1, L"%", isOutlined);
 			_Slider(L"Outline thickness", &Settings::OutlineSize, 1, 3, 1, L" px", isOutlined);
-			_Section(L"Color");
+			_Section(L"Colors and theme");
 			_Color(L"Accent", &Settings::Accent, { L"", L"#FFFFFF", L"#4CC2FF", L"#6CCB5F", L"#FF99A4" });
 			_Choice(L"Light or dark mode", &Settings::StartTheme, { { 0, L"Match background" }, { 3, L"Dark" }, { 2, L"Light" }, { 1, L"Follow Windows" } });
 		}
 		else if (page == 1)
 		{
+			std::vector<std::pair<int, std::wstring>> choices{ { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } };
 			_Section(L"Background");
 			_Toggle(L"Fully transparent", &Settings::TaskbarTransparent, true);
 			_Slider(L"Opacity", &Settings::TaskbarOpacity, 0, 100, 5, L"%", !values.TaskbarTransparent);
 			_Toggle(L"Subtle blur", &Settings::TaskbarBlur);
 			_Toggle(L"Remove top border", &Settings::TaskbarHideBorder);
-			_Section(L"Icons");
+			_Section(L"Floating islands");
+			bool isIsland = values.IslandStyle;
+			_Choice(L"Style", &Settings::IslandStyle, { { 0, L"Off" }, { 1, L"Behind each group" }, { 2, L"One floating bar" } }, true, true);
+			_Color(L"Island color", &Settings::IslandColor, { L"#000000", L"#1C1C1E", L"#0A1016", L"#120C16", L"#F3F3F3" });
+			_Slider(L"Island opacity", &Settings::IslandOpacity, 5, 100, 5, L"%", isIsland);
+			_Slider(L"Corner radius", &Settings::IslandRadius, 0, 24, 1, L" px", isIsland);
+			_Slider(L"Space above and below", &Settings::IslandInset, 0, 10, 1, L" px", isIsland);
+			_Toggle(L"Outline", &Settings::IslandOutline, false, isIsland);
+			_Section(L"App icons");
+			_Choice(L"Icon size", &Settings::IconSize, { { 0, L"Windows default" }, { 16, L"16" }, { 18, L"18" }, { 20, L"20" }, { 22, L"22" }, { 24, L"24" }, { 26, L"26" }, { 28, L"28" }, { 30, L"30" }, { 32, L"32" } });
+			_Slider(L"Space between icons", &Settings::IconGap, -8, 40, 1, L" px");
 			_Toggle(L"Running app indicators", &Settings::TaskbarIndicators);
+			_Choice(L"Labels", &Settings::NativeCombine, { { -1, L"Windows setting" }, { 0, L"Never show" }, { 1, L"Until full" }, { 2, L"Always show" } });
+			_Choice(L"Badges", &Settings::NativeBadges, choices);
+			_Choice(L"Flashing", &Settings::NativeFlashing, choices);
+			_Choice(L"End task in right-click menu", &Settings::NativeEndTask, choices);
+			_Section(L"Dock effect");
+			_Toggle(L"Magnify icons under the pointer", &Settings::DockEffect, true);
+			_Slider(L"Dock size", &Settings::DockSize, 5, 70, 5, L"%", values.DockEffect);
+			_Slider(L"Dock reach", &Settings::DockReach, 1, 5, 1, L" icons", values.DockEffect);
+			_Section(L"Buttons and tray");
 			_Choice(L"Search", &Settings::TaskbarSearch, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Icon" }, { 3, L"Icon and label" }, { 2, L"Search box" } });
 			_Choice(L"Task view", &Settings::TaskbarTaskView, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Shown" } });
-			_Section(L"Spacing");
+			_Toggle(L"Hidden icons arrow", &Settings::TrayChevron);
+			_Toggle(L"Notification bell", &Settings::TrayBell);
+			_Choice(L"Show desktop corner", &Settings::NativeCorner, choices);
+			_Section(L"Visibility");
+			_Choice(L"Hide automatically", &Settings::TaskbarAutoHide, choices);
+			_Toggle(L"Fade when not in use", &Settings::IdleFade, true);
+			_Slider(L"Faded opacity", &Settings::IdleOpacity, 0, 90, 5, L"%", values.IdleFade);
+		}
+		else if (page == 2)
+		{
+			_Section(L"Arrange");
+			_Action(L"Arrange on the taskbar", L"Drag every item where you want it. Press Esc when done.", [this]
+			{
+				_Update([](Settings& next) { next.LayoutEdit++; });
+				Close(false);
+			});
+			_Toggle(L"Snap to center, edges and other items", &Settings::LayoutSnap);
+			_List(L"Preset", L"Choose a preset", { L"Windows default", L"Clock beside icons", L"Start on the left", L"Icons left, clock centered", L"Floating islands", L"Floating bar" }, -1, [this](int preset)
+			{
+				_Update([&](Settings& next)
+				{
+					for (const auto& block : Blocks())
+						next.*block.Hold = next.*block.Spot = 0;
+					next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = next.IconGap = 0;
+					next.TaskbarAlign = preset == 0 ? -1 : preset != 3;
+					next.ClockPosition = preset == 1;
+					next.IslandStyle = preset == 4 ? 1 : preset == 5 ? 2 : 0;
+					if (preset == 2)
+					{
+						next.StartHold = next.WidgetsHold = 1;
+						next.StartSpot = 8;
+						next.WidgetsSpot = 64;
+					}
+					if (preset == 3)
+						next.ClockHold = 2;
+					if (preset == 5)
+						next.TaskbarEdgeLeft = next.TaskbarEdgeRight = 12;
+				});
+			});
+			_Section(L"Exact position", true);
+			std::vector<std::wstring> items;
+			for (const auto& block : Blocks())
+				items.push_back(block.Name);
+			_List(L"Item", L"", items, _block, [this](int item) { _block = item; });
+			const auto& block = Blocks()[_block];
+			_Choice(L"Position", block.Hold, { { 0, L"Automatic" }, { 1, L"From left edge" }, { 2, L"From center" }, { 3, L"From right edge" } }, true, true);
+			int hold = values.*block.Hold;
+			if (hold)
+				_Slider(L"Distance", block.Spot, hold == 2 ? -950 : 0, hold == 2 ? 950 : 1900, 1, L" px");
+			_Section(L"Spacing and alignment");
+			_Choice(L"Alignment", &Settings::TaskbarAlign, { { -1, L"Windows setting" }, { 0, L"Left" }, { 1, L"Center" } });
 			_Slider(L"Move icons left or right", &Settings::TaskbarShift, -900, 900, 2, L" px");
 			_Slider(L"Distance from left edge", &Settings::TaskbarEdgeLeft, 0, 600, 2, L" px");
 			_Slider(L"Distance from right edge", &Settings::TaskbarEdgeRight, 0, 600, 2, L" px");
-			_Action(L"Reset spacing", L"Back to the edges and centered icons", [this]
+			_Section(L"Reset");
+			_Action(L"Reset layout", L"Puts every item back and clears spacing", [this]
 			{
-				_Update([](Settings& next) { next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = 0; });
+				_Update([](Settings& next)
+				{
+					for (const auto& block : Blocks())
+						next.*block.Hold = next.*block.Spot = 0;
+					next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = next.IconGap = 0;
+				});
 				Show(_page);
 			});
-			_Section(L"Behavior");
-			_Choice(L"Alignment", &Settings::TaskbarAlign, { { -1, L"Windows setting" }, { 0, L"Left" }, { 1, L"Center" } });
-			_Choice(L"Hide automatically", &Settings::TaskbarAutoHide, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
 		}
-		else if (page == 2)
+		else if (page == 3)
 		{
 			std::vector<std::pair<std::wstring, std::wstring>> fonts{ { L"", L"Windows default" } };
 			std::string text;
@@ -476,7 +549,7 @@ namespace app
 			bell.Margin({ 9, 0, 0, 0 });
 			bell.VerticalAlignment(wux::VerticalAlignment::Center);
 			tray.Children().Append(bell);
-			_body.Children().Append(tray);
+			_group.Children().Append(tray);
 			_Preview();
 
 			_Section(L"Typography");
@@ -498,8 +571,39 @@ namespace app
 			_Text(L"Date format", &Settings::ClockDateFormat, formats);
 			_Toggle(L"Show date", &Settings::ClockShowDate);
 			_Toggle(L"Show time", &Settings::ClockShowTime);
+			_Choice(L"Seconds", &Settings::NativeSeconds, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
 		}
-		else if (page == 3)
+		else if (page == 4)
+		{
+			_Section(L"Music widget");
+			_Toggle(L"Show music widget", &Settings::MediaWidget, true);
+			bool isMedia = values.MediaWidget;
+			_Choice(L"Widget position", &Settings::MediaPlace, { { 0, L"Left edge" }, { 1, L"Beside tray" }, { 2, L"Beside app icons" } }, isMedia);
+			_Slider(L"Widget width", &Settings::MediaWidth, 60, 500, 10, L" px", isMedia);
+			_Toggle(L"Album art", &Settings::MediaArt, false, isMedia);
+			_Toggle(L"Playback buttons", &Settings::MediaButtons, false, isMedia);
+			_Toggle(L"Hide while paused", &Settings::MediaHidePaused, false, isMedia);
+			_Section(L"System monitor");
+			_Toggle(L"Show system monitor", &Settings::MonitorWidget, true);
+			_Toggle(L"Processor use", &Settings::MonitorCpu, false, values.MonitorWidget);
+			_Toggle(L"Memory use", &Settings::MonitorMemory, false, values.MonitorWidget);
+			_Choice(L"Refresh", &Settings::MonitorPace, { { 1, L"Every second" }, { 2, L"Every 2 seconds" }, { 5, L"Every 5 seconds" }, { 10, L"Every 10 seconds" } }, values.MonitorWidget);
+		}
+		else if (page == 5)
+		{
+			std::vector<std::pair<int, std::wstring>> scrolls{ { 0, L"Nothing" }, { 1, L"Change volume" }, { 2, L"Switch virtual desktop" }, { 3, L"Switch window" } };
+			std::vector<std::pair<int, std::wstring>> actions{ { 0, L"Nothing" }, { 1, L"Show desktop" }, { 2, L"Task Manager" }, { 3, L"Mute" }, { 4, L"Play or pause" }, { 5, L"Next track" }, { 6, L"Previous track" }, { 7, L"Task view" }, { 8, L"Screenshot" }, { 9, L"File Explorer" }, { 10, L"Windows settings" }, { 11, L"Lock" }, { 12, L"Quick settings" }, { 13, L"Clipboard history" }, { 14, L"Power user menu" } };
+
+			_Section(L"Scroll on the taskbar");
+			_Choice(L"Over empty space", &Settings::ScrollEmpty, scrolls, true, true);
+			_Choice(L"Over tray and clock", &Settings::ScrollTray, scrolls, true, true);
+			_Choice(L"Over app icons", &Settings::ScrollIcons, scrolls, true, true);
+			_Slider(L"Volume per scroll step", &Settings::VolumeStep, 2, 20, 2, L"%", values.ScrollEmpty == 1 || values.ScrollTray == 1 || values.ScrollIcons == 1);
+			_Section(L"Click empty taskbar space");
+			_Choice(L"Double-click", &Settings::DoubleClick, actions);
+			_Choice(L"Middle-click", &Settings::MiddleClick, actions);
+		}
+		else if (page == 6)
 		{
 			bool isOn = values.Motion;
 			_Section(L"Animation");
@@ -526,42 +630,6 @@ namespace app
 			_Toggle(L"Sections and folders", &Settings::MotionSections, false, isOn);
 			_Toggle(L"Menus", &Settings::MotionMenus, false, isOn);
 			_Toggle(L"Taskbar icons", &Settings::MotionTaskbar, false, isOn);
-		}
-		else if (page == 4)
-		{
-			std::vector<std::pair<int, std::wstring>> scrolls{ { 0, L"Nothing" }, { 1, L"Change volume" }, { 2, L"Switch virtual desktop" }, { 3, L"Switch window" } };
-			std::vector<std::pair<int, std::wstring>> actions{ { 0, L"Nothing" }, { 1, L"Show desktop" }, { 2, L"Task Manager" }, { 3, L"Mute" }, { 4, L"Play or pause" }, { 5, L"Next track" }, { 6, L"Previous track" }, { 7, L"Task view" }, { 8, L"Screenshot" }, { 9, L"File Explorer" }, { 10, L"Windows settings" }, { 11, L"Lock" }, { 12, L"Quick settings" }, { 13, L"Clipboard history" }, { 14, L"Power user menu" } };
-
-			_Section(L"Music widget");
-			_Toggle(L"Show music widget", &Settings::MediaWidget, true);
-			bool isMedia = values.MediaWidget;
-			_Choice(L"Widget position", &Settings::MediaPlace, { { 0, L"Left edge" }, { 1, L"Beside tray" }, { 2, L"Beside app icons" } }, isMedia);
-			_Slider(L"Widget width", &Settings::MediaWidth, 60, 500, 10, L" px", isMedia);
-			_Toggle(L"Album art", &Settings::MediaArt, false, isMedia);
-			_Toggle(L"Playback buttons", &Settings::MediaButtons, false, isMedia);
-			_Toggle(L"Hide while paused", &Settings::MediaHidePaused, false, isMedia);
-			_Section(L"Scroll on the taskbar");
-			_Choice(L"Over empty space", &Settings::ScrollEmpty, scrolls, true, true);
-			_Choice(L"Over tray and clock", &Settings::ScrollTray, scrolls, true, true);
-			_Choice(L"Over app icons", &Settings::ScrollIcons, scrolls, true, true);
-			_Slider(L"Volume per scroll step", &Settings::VolumeStep, 2, 20, 2, L"%", values.ScrollEmpty == 1 || values.ScrollTray == 1 || values.ScrollIcons == 1);
-			_Section(L"Click empty taskbar space");
-			_Choice(L"Double-click", &Settings::DoubleClick, actions);
-			_Choice(L"Middle-click", &Settings::MiddleClick, actions);
-			_Section(L"App icons");
-			_Choice(L"Icon size", &Settings::IconSize, { { 0, L"Windows default" }, { 16, L"16" }, { 18, L"18" }, { 20, L"20" }, { 22, L"22" }, { 24, L"24" }, { 26, L"26" }, { 28, L"28" }, { 30, L"30" }, { 32, L"32" } });
-			_Toggle(L"Dock effect", &Settings::DockEffect, true);
-			_Slider(L"Dock size", &Settings::DockSize, 5, 70, 5, L"%", values.DockEffect);
-			_Slider(L"Dock reach", &Settings::DockReach, 1, 5, 1, L" icons", values.DockEffect);
-			_Choice(L"Labels", &Settings::NativeCombine, { { -1, L"Windows setting" }, { 0, L"Never show" }, { 1, L"Until full" }, { 2, L"Always show" } });
-			_Choice(L"End task in right-click menu", &Settings::NativeEndTask, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
-			_Choice(L"Badges", &Settings::NativeBadges, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
-			_Choice(L"Flashing", &Settings::NativeFlashing, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
-			_Section(L"Tray");
-			_Toggle(L"Show hidden icons arrow", &Settings::TrayChevron);
-			_Toggle(L"Show notification bell", &Settings::TrayBell);
-			_Choice(L"Seconds in clock", &Settings::NativeSeconds, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
-			_Choice(L"Show desktop corner", &Settings::NativeCorner, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
 		}
 		else
 		{
@@ -608,11 +676,13 @@ namespace app
 				{
 					int startup = next.Startup;
 					int dump = next.Dump;
+					int edit = next.LayoutEdit;
 					int check = next.UpdateCheck;
 					int install = next.UpdateInstall;
 					next = Settings{};
 					next.Startup = startup;
 					next.Dump = dump;
+					next.LayoutEdit = edit;
 					next.UpdateCheck = check;
 					next.UpdateInstall = install;
 				});
@@ -661,19 +731,77 @@ namespace app
 		auto next = _shell->Values;
 		change(next);
 		_shell->Commit(next);
-		if (_page == 2 && _sample)
+		if (_page == 3 && _sample)
 			_Preview();
 	}
 
-	void Panel::_Section(const wchar_t* title)
+	void Panel::_Section(const wchar_t* title, bool isOpen)
 	{
-		wuxc::TextBlock block;
-		block.Text(title);
-		block.FontFamily(TextFont());
-		block.FontSize(12);
-		block.Foreground(_Ink(140));
-		block.Margin({ 0, _body.Children().Size() ? 24.0 : 8.0, 0, 6 });
-		_body.Children().Append(block);
+		std::wstring key = std::to_wstring(_page) + title;
+		isOpen = isOpen || !_body.Children().Size() || _page == 7;
+		if (auto found = _sections.find(key); found != _sections.end())
+			isOpen = found->second;
+
+		wuxc::TextBlock label;
+		label.Text(title);
+		label.FontFamily(TextFont());
+		label.FontSize(14);
+		label.FontWeight({ 600 });
+		label.Foreground(_Ink(isOpen ? 255 : 190));
+		auto arrow = Glyph(isOpen ? L"\uE70E" : L"\uE70D", 11);
+		arrow.Foreground(_Ink(150));
+		arrow.HorizontalAlignment(wux::HorizontalAlignment::Right);
+		arrow.VerticalAlignment(wux::VerticalAlignment::Center);
+
+		wuxc::Grid row;
+		row.Children().Append(label);
+		row.Children().Append(arrow);
+
+		wuxc::Button head;
+		head.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+		head.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
+		head.Padding({ 12, 8, 12, 9 });
+		head.Margin({ -12, _body.Children().Size() ? 4.0 : 0.0, -12, 0 });
+		head.Content(row);
+		FlattenButton(head, _Ink(255).Color());
+		wux::Automation::AutomationProperties::SetName(head, title);
+		wux::Automation::AutomationProperties::SetItemStatus(head, isOpen ? L"Expanded" : L"Collapsed");
+
+		_group = wuxc::StackPanel();
+		_group.Visibility(isOpen ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+		_group.Margin({ 0, 0, 0, 8 });
+		head.Click(Guard([this, key, label, arrow, head, group = _group](auto&&, auto&&)
+		{
+			bool isShown = group.Visibility() == wux::Visibility::Collapsed;
+			_sections[key] = isShown;
+			group.Visibility(isShown ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+			label.Foreground(_Ink(isShown ? 255 : 190));
+			arrow.Glyph(isShown ? L"\uE70E" : L"\uE70D");
+			wux::Automation::AutomationProperties::SetItemStatus(head, isShown ? L"Expanded" : L"Collapsed");
+			if (isShown && _shell->IsMotion(&Settings::MotionSections))
+				motion::Enter(group, { 0, -8.f * _shell->Values.MotionIntensity / 100, 0 }, 1, 200, 0, _shell->Values.MotionSpeed / 100.f);
+		}));
+		_body.Children().Append(head);
+		_body.Children().Append(_group);
+	}
+
+	void Panel::_List(const wchar_t* label, const wchar_t* hint, const std::vector<std::wstring>& items, int selected, std::function<void(int)> action)
+	{
+		wuxc::ComboBox input;
+		input.Width(204);
+		input.PlaceholderText(hint);
+		for (const auto& text : items)
+			input.Items().Append(winrt::box_value(winrt::hstring(text)));
+		input.SelectedIndex(selected);
+		input.SelectionChanged(Guard([=, this](const wf::IInspectable& sender, auto&&)
+		{
+			int index = sender.as<wuxc::ComboBox>().SelectedIndex();
+			if (index < 0)
+				return;
+			action(index);
+			_shell->Defer([this] { Show(_page); });
+		}));
+		_Row(label, input);
 	}
 
 	void Panel::_Row(const std::wstring& label, const wux::FrameworkElement& control, bool isEnabled)
@@ -703,7 +831,7 @@ namespace app
 		wux::Automation::AutomationProperties::SetName(control, winrt::hstring(label));
 		wuxc::Grid::SetColumn(control, 1);
 		row.Children().Append(control);
-		_body.Children().Append(row);
+		_group.Children().Append(row);
 	}
 
 	void Panel::_Toggle(const wchar_t* label, int Settings::* member, bool isRefreshing, bool isEnabled)
@@ -913,6 +1041,6 @@ namespace app
 		FlattenButton(button, _Ink(255).Color());
 		wux::Automation::AutomationProperties::SetName(button, label);
 		button.Click(Guard([action](auto&&, auto&&) { action(); }));
-		_body.Children().Append(button);
+		_group.Children().Append(button);
 	}
 }

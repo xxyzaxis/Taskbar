@@ -323,18 +323,20 @@ namespace app
 		Tick();
 	}
 
-	void Media::Place(double first, double last, double clockLeft, double clockRight)
+	std::pair<double, double> Media::Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit)
 	{
 		const auto& values = _shell->Values;
 		for (auto& face : _faces)
 		{
 			auto root = face.Root.get();
-			auto strip = face.Strip.get();
-			auto tray = face.Tray.get();
-			if (!root || !strip || !tray || !values.MediaWidget)
+			if (!root || face.Strip.get() != strip)
 				continue;
+			if (!_IsShown() || limit <= 0)
+			{
+				face.Body.Visibility(wux::Visibility::Collapsed);
+				continue;
+			}
 
-			double space = root.ActualWidth();
 			double low = values.TaskbarEdgeLeft + 8;
 			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
 			{
@@ -346,13 +348,18 @@ namespace app
 					low = std::max(low, right + 4);
 			}
 
-			double high = space - tray.ActualWidth() - values.TaskbarEdgeRight - 8;
+			double high = limit - 8;
 			double blockLeft = clockLeft < 0 ? first : std::min(first, clockLeft);
 			double blockRight = clockLeft < 0 ? last : std::max(last, clockRight);
 			double from = values.MediaPlace == 0 ? low : blockRight + 12;
 			double to = values.MediaPlace == 0 ? blockLeft - 12 : high;
 			double width = std::min(double(values.MediaWidth), to - from);
 			double left = values.MediaPlace == 1 ? to - width : from;
+			if (values.MediaHold)
+			{
+				width = values.MediaWidth;
+				left = ResolvePlace(values, BlockMedia, width, root.ActualWidth());
+			}
 
 			if (width < 40)
 			{
@@ -360,8 +367,7 @@ namespace app
 				continue;
 			}
 
-			if (_IsShown())
-				face.Body.Visibility(wux::Visibility::Visible);
+			face.Body.Visibility(wux::Visibility::Visible);
 			bool hasText = width >= (values.MediaButtons ? 170 : 90);
 			face.Text.Visibility(hasText ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 			if (std::abs(face.Body.Width() - width) > .5 || std::isnan(face.Body.Width()))
@@ -371,7 +377,9 @@ namespace app
 				face.Body.Margin({ left, 0, 0, 0 });
 				face.Body.Background(_Ink(0));
 			}
+			return { left, width };
 		}
+		return { 0, 0 };
 	}
 
 	winrt::fire_and_forget Media::_Seek(int64_t position)

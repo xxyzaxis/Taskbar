@@ -82,6 +82,7 @@ namespace app
 
 	class Panel;
 	class Media;
+	class Arrange;
 
 	class Shell
 	{
@@ -106,6 +107,7 @@ namespace app
 		void PlayOpen();
 		bool IsTracked(Role role) const;
 		bool IsArranged() const;
+		void Rearrange();
 		void Defer(std::function<void()> action);
 		void Forget(IUnknown* registry, InstanceHandle handle);
 		wux::UIElement FindIcon(const wux::FrameworkElement& element, Role role) const;
@@ -128,6 +130,8 @@ namespace app
 		void _MoveTrayInside();
 #endif
 		void _AttachMedia();
+		wuxc::Grid _FindRoot(const wux::FrameworkElement& strip) const;
+		void _Shift(const wux::FrameworkElement& element, double x);
 		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
 		void _PlaceSearchIcon(const wux::FrameworkElement& label);
@@ -158,6 +162,8 @@ namespace app
 		std::vector<Tracked> _tracked;
 		Panel* _panel = nullptr;
 		Media* _media = nullptr;
+		Arrange* _arrange = nullptr;
+		int _last_edit = 0;
 	};
 
 	namespace motion

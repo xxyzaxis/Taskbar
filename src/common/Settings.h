@@ -61,6 +61,39 @@ namespace app
 		int NativeBadges = -1;
 		int NativeFlashing = -1;
 		int NativeCorner = -1;
+		int LayoutEdit = 0;
+		int LayoutSnap = 1;
+		int StartHold = 0;
+		int StartSpot = 0;
+		int SearchHold = 0;
+		int SearchSpot = 0;
+		int TaskViewHold = 0;
+		int TaskViewSpot = 0;
+		int WidgetsHold = 0;
+		int WidgetsSpot = 0;
+		int AppsHold = 0;
+		int AppsSpot = 0;
+		int ClockHold = 0;
+		int ClockSpot = 0;
+		int TrayHold = 0;
+		int TraySpot = 0;
+		int MediaHold = 0;
+		int MediaSpot = 0;
+		int MonitorHold = 0;
+		int MonitorSpot = 0;
+		int IconGap = 0;
+		int IslandStyle = 0;
+		std::wstring IslandColor = L"#000000";
+		int IslandOpacity = 70;
+		int IslandRadius = 10;
+		int IslandInset = 3;
+		int IslandOutline = 0;
+		int IdleFade = 0;
+		int IdleOpacity = 25;
+		int MonitorWidget = 0;
+		int MonitorCpu = 1;
+		int MonitorMemory = 1;
+		int MonitorPace = 2;
 		int TaskbarShift = 0;
 		int TaskbarEdgeLeft = 0;
 		int TaskbarEdgeRight = 0;
@@ -128,6 +161,39 @@ namespace app
 		bool IsColor;
 	};
 
+	struct Block
+	{
+		const wchar_t* Name;
+		int Settings::* Hold;
+		int Settings::* Spot;
+	};
+
+	enum BlockKind { BlockStart, BlockSearch, BlockTaskView, BlockWidgets, BlockApps, BlockClock, BlockTray, BlockMedia, BlockMonitor, BlockCount };
+
+	inline const std::vector<Block>& Blocks()
+	{
+		static const std::vector<Block> blocks{
+			{ L"Start", &Settings::StartHold, &Settings::StartSpot },
+			{ L"Search", &Settings::SearchHold, &Settings::SearchSpot },
+			{ L"Task view", &Settings::TaskViewHold, &Settings::TaskViewSpot },
+			{ L"Widgets", &Settings::WidgetsHold, &Settings::WidgetsSpot },
+			{ L"App icons", &Settings::AppsHold, &Settings::AppsSpot },
+			{ L"Clock", &Settings::ClockHold, &Settings::ClockSpot },
+			{ L"Tray", &Settings::TrayHold, &Settings::TraySpot },
+			{ L"Music widget", &Settings::MediaHold, &Settings::MediaSpot },
+			{ L"System monitor", &Settings::MonitorHold, &Settings::MonitorSpot },
+		};
+		return blocks;
+	}
+
+	inline double ResolvePlace(const Settings& settings, int kind, double width, double space)
+	{
+		int anchor = settings.*Blocks()[kind].Hold;
+		double place = settings.*Blocks()[kind].Spot;
+		double left = anchor == 1 ? place : anchor == 2 ? (space - width) / 2 + place : space - width - place;
+		return std::max(0.0, std::min(left, space - width));
+	}
+
 	inline const std::vector<IntField>& IntFields()
 	{
 		static const std::vector<IntField> fields{
@@ -178,6 +244,38 @@ namespace app
 			{ "native.badges", &Settings::NativeBadges, -1, 1 },
 			{ "native.flashing", &Settings::NativeFlashing, -1, 1 },
 			{ "native.corner", &Settings::NativeCorner, -1, 1 },
+			{ "layout.edit", &Settings::LayoutEdit, 0, 1000000 },
+			{ "layout.snap", &Settings::LayoutSnap, 0, 1 },
+			{ "layout.start", &Settings::StartHold, 0, 3 },
+			{ "layout.startx", &Settings::StartSpot, -6000, 6000 },
+			{ "layout.search", &Settings::SearchHold, 0, 3 },
+			{ "layout.searchx", &Settings::SearchSpot, -6000, 6000 },
+			{ "layout.taskview", &Settings::TaskViewHold, 0, 3 },
+			{ "layout.taskviewx", &Settings::TaskViewSpot, -6000, 6000 },
+			{ "layout.widgets", &Settings::WidgetsHold, 0, 3 },
+			{ "layout.widgetsx", &Settings::WidgetsSpot, -6000, 6000 },
+			{ "layout.apps", &Settings::AppsHold, 0, 3 },
+			{ "layout.appsx", &Settings::AppsSpot, -6000, 6000 },
+			{ "layout.clock", &Settings::ClockHold, 0, 3 },
+			{ "layout.clockx", &Settings::ClockSpot, -6000, 6000 },
+			{ "layout.tray", &Settings::TrayHold, 0, 3 },
+			{ "layout.trayx", &Settings::TraySpot, -6000, 6000 },
+			{ "layout.media", &Settings::MediaHold, 0, 3 },
+			{ "layout.mediax", &Settings::MediaSpot, -6000, 6000 },
+			{ "layout.monitor", &Settings::MonitorHold, 0, 3 },
+			{ "layout.monitorx", &Settings::MonitorSpot, -6000, 6000 },
+			{ "taskbar.gap", &Settings::IconGap, -8, 40 },
+			{ "island.style", &Settings::IslandStyle, 0, 2 },
+			{ "island.opacity", &Settings::IslandOpacity, 5, 100 },
+			{ "island.radius", &Settings::IslandRadius, 0, 24 },
+			{ "island.inset", &Settings::IslandInset, 0, 10 },
+			{ "island.outline", &Settings::IslandOutline, 0, 1 },
+			{ "idle.fade", &Settings::IdleFade, 0, 1 },
+			{ "idle.opacity", &Settings::IdleOpacity, 0, 90 },
+			{ "monitor.enabled", &Settings::MonitorWidget, 0, 1 },
+			{ "monitor.cpu", &Settings::MonitorCpu, 0, 1 },
+			{ "monitor.memory", &Settings::MonitorMemory, 0, 1 },
+			{ "monitor.pace", &Settings::MonitorPace, 1, 10 },
 			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
 			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },
 			{ "taskbar.edgeright", &Settings::TaskbarEdgeRight, 0, 600 },
@@ -220,6 +318,7 @@ namespace app
 	{
 		static const std::vector<TextField> fields{
 			{ "start.color", &Settings::StartColor, true },
+			{ "island.color", &Settings::IslandColor, true },
 			{ "outline.color", &Settings::OutlineColor, true },
 			{ "accent.color", &Settings::Accent, true },
 			{ "clock.font", &Settings::ClockFont, false },

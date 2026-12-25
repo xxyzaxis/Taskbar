@@ -20,7 +20,7 @@ for arch in ${ARCHS:-x86_64 aarch64}; do
 	mkdir -p "$out"
 	flags=(-target "$arch-windows-gnu" -std=c++20 -O2 -DUNICODE -D_UNICODE -DNDEBUG -DWINRT_LEAN_AND_MEAN -Wno-deprecated-declarations -Wno-ignored-attributes ${FLAGS:-})
 
-	for unit in Tap Shell Motion Panel Media; do
+	for unit in Tap Shell Motion Panel Media Arrange; do
 		[ -f "src/shell/$unit.cpp" ] || continue
 		if [ ! -f "$out/$unit.o" ] || [ -n "$(find src/shell src/common -newer "$out/$unit.o" -name "*.h")" ] || [ "src/shell/$unit.cpp" -nt "$out/$unit.o" ]; then
 			"$zig" c++ "${flags[@]}" -isystem "$winrt" -c "src/shell/$unit.cpp" -o "$out/$unit.o" &
@@ -28,7 +28,7 @@ for arch in ${ARCHS:-x86_64 aarch64}; do
 	done
 	for job in $(jobs -p); do wait "$job"; done
 
-	"$zig" c++ "${flags[@]}" -shared -s "$out"/{Tap,Shell,Motion,Media}.o $([ -f "$out/Panel.o" ] && echo "$out/Panel.o") -o "$out/style.dll" \
+	"$zig" c++ "${flags[@]}" -shared -s "$out"/{Tap,Shell,Motion,Media,Arrange}.o $([ -f "$out/Panel.o" ] && echo "$out/Panel.o") -o "$out/style.dll" \
 		-lole32 -loleaut32 -luser32 -lgdi32 -ladvapi32 -lapi-ms-win-core-winrt-l1-1-0 -lapi-ms-win-core-winrt-string-l1-1-0 -lapi-ms-win-core-winrt-error-l1-1-1 -lapi-ms-win-core-winrt-error-l1-1-0
 
 	cat > "$out/Version.h" <<HEADER
