@@ -22,7 +22,7 @@ Prepare-Desktop
 $plain = Blocks; "plain $($plain.Raw)"
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $left, $top, $gear = if ($wide) { 543, 154, @(1260, 987) } else { 639, 294, @(1162, 985) }
 foreach ($try in 1..4) { Key 0x5B; Start-Sleep 2; Click $gear[0] $gear[1]; Start-Sleep 1; if (Find-Element 'StylePage2' 'AutomationIdProperty' 1) { break }; Key 0x1B; Start-Sleep 5 }
-foreach ($page in 0..7) { Click ($left + 70) ($top + 95 + 37 * $page); Start-Sleep -Milliseconds 700; [void](Shot "page-$page") }
+foreach ($page in 0..8) { Click ($left + 70) ($top + 95 + 37 * $page); Start-Sleep -Milliseconds 700; [void](Shot "page-$page") }
 Click ($left + 70) ($top + 95 + 74); Start-Sleep 1
 foreach ($name in 'Exact position', 'Spacing and alignment') { $head = Find-Element $name 'NameProperty'; if ($head) { $head.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; Start-Sleep -Milliseconds 600 }
 [void](Shot 'dropdowns')

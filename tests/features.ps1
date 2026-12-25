@@ -34,8 +34,8 @@ Check 'seconds set' ((Get-ItemProperty $advanced).ShowSecondsInSystemClock -eq 1
 Check 'seconds restored' (-not (Get-ItemProperty $advanced).ShowSecondsInSystemClock); Check 'end task restored' (-not (Get-ItemProperty "$advanced\TaskbarDeveloperSettings" -EA SilentlyContinue).TaskbarEndTask)
 [void](Wheel $empty 1); Same 'off means off' (Wheel $empty 1) ''
 [void](App '--on'); Start-Sleep 6; Key 0x5B; Start-Sleep 2; $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $left, $top, $gear = if ($wide) { 543, 154, @(1260, 987) } else { 639, 294, @(1162, 985) }
-Click $gear[0] $gear[1]; Start-Sleep 1; Click ($left + 70) ($top + 95 + 185); Start-Sleep 1; [void](Shot 'page')
-Set-Clipboard 'empty'; Click ($left + 70) ($top + 95 + 259); Start-Sleep 1; $copy = Find-Element 'Copy taskbar report' 'NameProperty'
+Click $gear[0] $gear[1]; Start-Sleep 1; Click ($left + 70) ($top + 95 + 222); Start-Sleep 1; [void](Shot 'page')
+Set-Clipboard 'empty'; Click ($left + 70) ($top + 95 + 296); Start-Sleep 1; $copy = Find-Element 'Copy taskbar report' 'NameProperty'
 if ($copy) { $copy.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1 }
 [void](Shot 'report'); $report = (Get-Clipboard) -join ' | '; Check 'report copies' ($report -match 'Windows \d+H\d.*row.*tray|Windows \d+H\d.*tray.*row') $report.Substring(0, [math]::Min(160, $report.Length)); Key 0x1B
 Get-Content "$Data\shell-*.log" | Select-String 'failed'
