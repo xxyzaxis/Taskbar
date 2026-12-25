@@ -25,7 +25,7 @@ Glide ($left + 60) ($row + 80) ($left + 80) $row; foreach ($column in 0..5) { Gl
 Click ($left + 176) $row -Right; Start-Sleep 2; Key 0x1B; Start-Sleep 1
 if ((Foreground) -notmatch 'Start|Search') { Key 0x5B; Start-Sleep 2 }
 Glide ($left + 300) $row $gear[0] $gear[1]; Click $gear[0] $gear[1]; Start-Sleep 2; [void](Shot 'panel')
-foreach ($page in 1, 2, 3, 2) { Glide ($left + 70) ($top + 95) ($left + 70) ($top + 95 + 37 * $page) 10; Click ($left + 70) ($top + 95 + 37 * $page); Start-Sleep 1; if ($page -eq 2) { [void](Shot 'clock-page') } }
+foreach ($page in 1, 3, 6, 3) { Glide ($left + 70) ($top + 95) ($left + 70) ($top + 95 + 37 * $page) 10; Click ($left + 70) ($top + 95 + 37 * $page); Start-Sleep 1; if ($page -eq 3) { [void](Shot 'clock-page') } }
 $slider = $left + $width - 175
 Glide $slider ($top + 395) $slider ($top + 395); [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Glide $slider ($top + 395) ($slider + 60) ($top + 395) 30; Glide ($slider + 60) ($top + 395) ($slider - 40) ($top + 395) 30; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; [void](Shot 'slider')
 Setting 'clock.spacing' 15

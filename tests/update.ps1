@@ -27,7 +27,7 @@ Bump install; Check 'tampered download is rejected' ((Wait-State 'failed' 40) -e
 Check 'version unchanged after rejection' ((Get-ItemProperty $key).DisplayVersion -eq '0.0.1')
 $original | Set-Content "$site\manifest.ini" -NoNewline; Remove-Item "$Base\manifest.ini"
 Bump check; [void](Wait-State 'available')
-if ($wide) { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; Click ($left + 280) ($top + 282); [void](Shot 'update-click') } else { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; Click ($left + 280) ($top + 282); [void](Shot 'update-click') }
+if ($wide) { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; $ask = Find-Element 'Update to 0.3.0' 'NameProperty'; if (-not $ask) { $ask = Find-Element "Update to $latest" 'NameProperty' }; if ($ask) { $ask.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; [void](Shot 'update-click') } else { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; $ask = Find-Element 'Update to 0.3.0' 'NameProperty'; if (-not $ask) { $ask = Find-Element "Update to $latest" 'NameProperty' }; if ($ask) { $ask.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; [void](Shot 'update-click') }
 $until = (Get-Date).AddSeconds(45); while ((Get-ItemProperty $key).DisplayVersion -ne $latest -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
 Check 'clicking installs the update' ((Get-ItemProperty $key).DisplayVersion -eq $latest) (Get-ItemProperty $key).DisplayVersion
 Start-Sleep 12; Key 0x1B; Start-Sleep 1; [void](Shot 'updated')

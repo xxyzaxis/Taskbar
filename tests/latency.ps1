@@ -43,7 +43,7 @@ Series 'default'
 foreach ($style in 0, 1, 2, 8) { Setting 'open.style' $style; Series "style $style" 7 700 }
 Setting 'open.style' 2; Setting 'clock.position' 1; Series 'centered clock' 7 700
 Key 0x5B; Start-Sleep 1; [void](Shot 'open-default'); Key 0x1B; Start-Sleep 1
-Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 290 } else { 360 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B; Start-Sleep 1; Setting 'open.place' 0
+Setting 'open.place' 1; Key 0x5B; Start-Sleep 1; [void](Shot 'open-middle'); Click $(if ($wide) { 1260 } else { 1162 }) $(if ($wide) { 917 } else { 832 }); Start-Sleep 1; Click ($left + 70) $(if ($wide) { 401 } else { 471 }); Start-Sleep 1; [void](Shot 'motion-page'); Key 0x1B; Start-Sleep 1; Setting 'open.place' 0
 Get-Content "$Data\shell-1.log"
 Check 'opens as fast as stock' ($Medians['default'][0] -le $Medians['stock'][0] + 60) "$($Medians['default'][0]) ms, stock $($Medians['stock'][0]) ms"
 Check 'instant style settles no later than stock' ($Medians['style 0'][1] -le $Medians['stock'][1] + 40) "$($Medians['style 0'][1]) ms, stock $($Medians['stock'][1]) ms"
