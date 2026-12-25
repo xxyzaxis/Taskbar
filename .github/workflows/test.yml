@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["probe.ps1"]
+        script: ["probe.ps1", "probe.ps1 -Ids 59213768"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
