@@ -133,6 +133,7 @@ namespace app
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;
 		int _last_dump = 0;
+		int _attach_attempts = 0;
 		size_t _prune_mark = 256;
 		Settings _baseline;
 		IUnknown* _registry = nullptr;

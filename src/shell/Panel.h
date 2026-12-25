@@ -9,6 +9,7 @@ namespace app
 		explicit Panel(Shell* shell);
 
 		void Attach(const wux::FrameworkElement& power);
+		bool IsAttached() const;
 		void Sync();
 		void Open();
 		void Close(bool isAnimated);

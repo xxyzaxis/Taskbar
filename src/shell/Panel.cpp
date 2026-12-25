@@ -110,6 +110,12 @@ namespace app
 		}));
 	}
 
+	bool Panel::IsAttached() const
+	{
+		auto entry = _entry.get();
+		return entry && entry.IsLoaded() && entry.ActualWidth() > 0;
+	}
+
 	void Panel::_AttachUpdate(const wuxc::Panel& strip)
 	{
 		wuxc::Button button{ nullptr };

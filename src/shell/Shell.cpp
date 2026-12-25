@@ -229,6 +229,16 @@ namespace app
 				KillTimer(window, first);
 				shell->_CenterClocks();
 			}
+			else if (message == WM_TIMER && first == 7)
+			{
+				if (++shell->_attach_attempts > 25 || (shell->_panel && shell->_panel->IsAttached()))
+					KillTimer(window, 7);
+
+				auto items = shell->_tracked;
+				for (auto& item : items)
+					if (item.Kind == Role::PowerButton)
+						shell->Apply(item);
+			}
 			else if (message == WM_TIMER && first == 2)
 			{
 				KillTimer(window, 2);
@@ -1213,6 +1223,8 @@ namespace app
 
 				PlayOpen();
 				PostMessageW(_window, WM_APP + 3, 0, 0);
+				_attach_attempts = 0;
+				SetTimer(_window, 7, 80, nullptr);
 			}
 			else if (_panel)
 				_panel->Close(false);
