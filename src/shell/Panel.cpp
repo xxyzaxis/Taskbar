@@ -51,9 +51,6 @@ namespace app
 
 	void Panel::Attach(const wux::FrameworkElement& power)
 	{
-		if (!power.IsLoaded())
-			return;
-
 		auto parent = wuxm::VisualTreeHelper::GetParent(power);
 		auto strip = parent ? parent.try_as<wuxc::Panel>() : nullptr;
 		if (!strip || !FindHost(power))
@@ -113,7 +110,18 @@ namespace app
 	bool Panel::IsAttached() const
 	{
 		auto entry = _entry.get();
-		return entry && entry.IsLoaded() && entry.ActualWidth() > 0;
+		auto strip = entry ? wuxm::VisualTreeHelper::GetParent(entry) : nullptr;
+		if (!strip || entry.ActualWidth() < 1 || entry.Visibility() == wux::Visibility::Collapsed)
+			return false;
+
+		auto parent = strip;
+		while (auto next = wuxm::VisualTreeHelper::GetParent(parent))
+			parent = next;
+		auto window = wux::Window::Current();
+		auto content = window ? window.Content().try_as<wux::DependencyObject>() : nullptr;
+		while (content && content != parent)
+			content = wuxm::VisualTreeHelper::GetParent(content);
+		return bool(content);
 	}
 
 	void Panel::_AttachUpdate(const wuxc::Panel& strip)

@@ -238,6 +238,24 @@ namespace app
 				for (auto& item : items)
 					if (item.Kind == Role::PowerButton)
 						shell->Apply(item);
+
+				bool isMissing = !shell->_panel || !shell->_panel->IsAttached();
+				auto front = wux::Window::Current();
+				if (isMissing && shell->_attach_attempts % 5 == 0 && front && front.Content())
+				{
+					std::function<void(const wux::DependencyObject&)> search = [&](const wux::DependencyObject& node)
+					{
+						for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(node); index++)
+						{
+							auto child = wuxm::VisualTreeHelper::GetChild(node, index);
+							if (winrt::get_class_name(child) == L"StartDocked.PowerOptionsView")
+								shell->Track(child.as<wux::FrameworkElement>(), Role::PowerButton);
+							else
+								search(child);
+						}
+					};
+					search(front.Content());
+				}
 			}
 			else if (message == WM_TIMER && first == 2)
 			{
