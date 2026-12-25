@@ -152,6 +152,8 @@ namespace app
 		bool _is_pressed = false;
 		DWORD _mouse_time = 0;
 		DWORD _unknown_time = 0;
+		ULONGLONG _calm_since = 0;
+		bool _is_key = false;
 		ULONGLONG _unknown_since = 0;
 		bool _is_menu_wanted = false;
 		bool _is_settle_wanted = false;
@@ -173,6 +175,14 @@ namespace app
 	{
 		auto name = ClassOf(window);
 		return name == L"Progman" || name == L"WorkerW";
+	}
+
+	static bool IsKeyDown()
+	{
+		bool isDown = false;
+		for (int key = 7; key < 0xFF; key++)
+			isDown = (GetAsyncKeyState(key) & 0x8001) || isDown;
+		return isDown;
 	}
 
 	static bool IsMenuHost(HWND window)
@@ -636,7 +646,25 @@ namespace app
 	bool Desktop::_IsFront() const
 	{
 		HWND front = GetForegroundWindow();
-		return IsDesktopWindow(front) || IsMenuHost(front);
+		if (IsDesktopWindow(front) || IsMenuHost(front))
+			return true;
+		if (front && ClassOf(front) != L"Shell_TrayWnd")
+			return false;
+
+		bool isBare = true;
+		EnumWindows([](HWND window, LPARAM data) -> BOOL
+		{
+			RECT area{};
+			DWORD cloaked = 0;
+			static auto read = Load<HRESULT WINAPI(HWND, DWORD, void*, DWORD)>(L"dwmapi.dll", "DwmGetWindowAttribute");
+			if (!IsWindowVisible(window) || IsIconic(window) || (GetWindowLongPtrW(window, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || !GetWindowRect(window, &area) || area.right - area.left < 120 || area.bottom - area.top < 120)
+				return TRUE;
+			if (IsDesktopWindow(window) || ClassOf(window) == L"Shell_TrayWnd" || (read && SUCCEEDED(read(window, 14, &cloaked, sizeof(cloaked))) && cloaked))
+				return TRUE;
+			*reinterpret_cast<bool*>(data) = false;
+			return FALSE;
+		}, reinterpret_cast<LPARAM>(&isBare));
+		return isBare;
 	}
 
 	bool Desktop::_IsBusy() const
@@ -646,9 +674,6 @@ namespace app
 		if (GetGUIThreadInfo(thread, &state) && ((state.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_INMOVESIZE)) || (state.hwndFocus && ClassOf(state.hwndFocus) == L"Edit") || state.hwndCapture))
 			return true;
 		if (IsMenuOpen(_list))
-			return true;
-		SYSTEM_POWER_STATUS power{};
-		if (GetSystemPowerStatus(&power) && power.SystemStatusFlag)
 			return true;
 		return (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
 	}
@@ -677,11 +702,13 @@ namespace app
 		{
 			_unknown_time = input.dwTime;
 			_unknown_since = GetTickCount64();
+			_is_key = false;
 		}
+		_is_key = _is_key || IsKeyDown();
 		if (_unknown_since && GetTickCount64() - _unknown_since > 70)
 		{
 			_unknown_since = 0;
-			if (std::abs(LONG(_unknown_time - _mouse_time)) > 90)
+			if (std::abs(LONG(_unknown_time - _mouse_time)) > 90 && (_is_key || IsKeyDown()))
 				return true;
 		}
 		if (!isMoved)
@@ -1068,7 +1095,7 @@ namespace app
 		if (!_values.DesktopBody)
 			return;
 
-		float presence = float(_phase == Phase::Real ? .3 : _phase == Phase::Lift ? .3 + .7 * std::min(1.0, _elapsed / .75) : _phase == Phase::Settle ? 1 - .7 * std::min(1.0, _elapsed / .2) : 1);
+		float presence = float(_phase == Phase::Real ? .14 : _phase == Phase::Lift ? .14 + .86 * std::min(1.0, _elapsed / .75) : _phase == Phase::Settle ? 1 - .86 * std::min(1.0, _elapsed / .2) : 1);
 		unsigned code = _values.DesktopColor.size() == 7 ? wcstoul(_values.DesktopColor.c_str() + 1, nullptr, 16) : 0x4C8DFF;
 		float red = float((code >> 16) & 255) / 255;
 		float green = float((code >> 8) & 255) / 255;
@@ -1107,12 +1134,33 @@ namespace app
 			double lean = orbits.front().Lean;
 			double low = .5;
 			double high = orbits.back().Radius + .08;
-			for (int band = 0; band < 14; band++)
+			std::vector<ID2D1Bitmap1*> images;
+			for (const auto& sprite : _sprites)
+				if (sprite.Image)
+					images.push_back(sprite.Image.Item);
+			double roll = orbits.front().Roll;
+			double step = (high - low) / 6;
+			for (int band = 0; band <= 6 && !images.empty(); band++)
 			{
-				double radius = low + (high - low) * band / 13;
-				float alpha = band == 8 ? .03f : .1f + .11f * float((band * 5) % 4) / 3;
-				arc({ radius, lean, orbits.front().Roll }, float((high - low) * _radius / 13 * .8 * std::max(.25, std::sin(lean))), alpha);
+				double radius = low + step * band;
+				double half = step * _radius * .3;
+				int slots = std::max(8, int(6.2831853 * radius * _radius / (half * 2.9)));
+				double pace = std::pow(.8 / radius, .7);
+				for (int item = 0; item < slots; item++)
+				{
+					double angle = 6.2831853 * item / slots + band * .9 + _time * pace;
+					auto point = SceneTurn(radius, angle, lean, roll);
+					if ((point.Z >= 0) != isFront)
+						continue;
+					double scale = SceneScale(point.Z);
+					double reach = _radius * (.86 + .14 * scale);
+					auto along = SceneTurn(half * scale, angle + 1.5707963, lean, roll);
+					auto outward = SceneTurn(half * scale, angle + 3.14159265, lean, roll);
+					_paint->SetTransform(D2D1::Matrix3x2F(-float(along.X), -float(along.Y), -float(outward.X), -float(outward.Y), float(_center_x + point.X * reach), float(_center_y + point.Y * reach)));
+					_paint->DrawBitmap(images[size_t(item * 5 + band * 3) % images.size()], D2D1::RectF(-1, -1, 1, 1), presence * float(.34 + .22 * (point.Z + 1) / 2), D2D1_INTERPOLATION_MODE_LINEAR);
+				}
 			}
+			_paint->SetTransform(D2D1::Matrix3x2F::Identity());
 		}
 		else if (style != SceneCarousel)
 			for (const auto& orbit : orbits)
@@ -1175,24 +1223,46 @@ namespace app
 		if (isLight)
 			return fill(size, center, { { 0, D2D1::ColorF(1, 1, 1, 1) }, { .55f, D2D1::ColorF(red * .4f + .6f, green * .4f + .6f, blue * .4f + .6f, 1) }, { 1, tone(1.1f, .9f) } }, size);
 
+		std::vector<ID2D1Bitmap1*> images;
+		for (const auto& sprite : _sprites)
+			if (sprite.Image)
+				images.push_back(sprite.Image.Item);
 		auto sun = D2D1::Point2F(center.x - size * .42f, center.y - size * .45f);
-		fill(size, sun, { { 0, D2D1::ColorF(red * .5f + .5f, green * .5f + .5f, blue * .5f + .5f, 1) }, { .4f, tone(.95f, 1) }, { .75f, tone(.45f, 1) }, { 1, tone(.13f, 1) } }, size * 1.65f);
-		Com<ID2D1EllipseGeometry> edge;
-		_factory->CreateEllipseGeometry(D2D1::Ellipse(center, size, size), edge.Put());
-		if (!edge)
+		fill(size, sun, { { 0, tone(.5f, 1) }, { .6f, tone(.24f, 1) }, { 1, tone(.08f, 1) } }, size * 1.65f);
+		if (images.empty())
 			return;
-		_paint->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), edge.Item), nullptr);
-		float turn_x = std::cos(-.17f);
-		float turn_y = std::sin(-.17f);
-		_paint->SetTransform(D2D1::Matrix3x2F(turn_x, turn_y, -turn_y, turn_x, center.x - center.x * turn_x + center.y * turn_y, center.y - center.x * turn_y - center.y * turn_x));
-		for (int band = 0; band < 7; band++)
+
+		int rows = 11;
+		double lean = .32;
+		double roll = -.2;
+		double height = 3.14159265 / rows;
+		float tile = float(height * .47);
+		auto turn = [&](double x, double y, double z)
 		{
-			float y = center.y + size * (-.82f + .27f * float(band)) + float(std::sin(_time * .5 + band)) * size * .012f;
-			float tall = size * (.045f + .03f * float((band * 3) % 4));
-			_paint->FillEllipse(D2D1::Ellipse(D2D1::Point2F(center.x, y), size * 1.15f, tall), band % 2 ? _Ink(1, 1, 1, .07f * presence) : _Ink(0, 0, 0, .13f * presence));
+			double tall = y * std::cos(lean) + z * std::sin(lean);
+			double depth = z * std::cos(lean) - y * std::sin(lean);
+			return ScenePoint{ x * std::cos(roll) - tall * std::sin(roll), x * std::sin(roll) + tall * std::cos(roll), depth };
+		};
+		int number = 0;
+		for (int row = 0; row < rows; row++)
+		{
+			double down = height * (row + .5);
+			int slots = std::max(3, int(std::lround(2 * rows * std::sin(down))));
+			for (int item = 0; item < slots; item++)
+			{
+				auto* image = images[size_t(number++ * 7 + row * 3) % images.size()];
+				double angle = 6.2831853 * (item + (row % 2) * .5) / slots - _time * 1.1;
+				auto place = turn(std::sin(down) * std::cos(angle), -std::cos(down), std::sin(down) * std::sin(angle));
+				if (place.Z < .04)
+					continue;
+				auto along = turn(std::sin(angle), 0, -std::cos(angle));
+				auto below = turn(std::cos(down) * std::cos(angle), std::sin(down), std::cos(down) * std::sin(angle));
+				_paint->SetTransform(D2D1::Matrix3x2F(float(along.X) * size, float(along.Y) * size, float(below.X) * size, float(below.Y) * size, center.x + float(place.X) * size, center.y + float(place.Y) * size));
+				_paint->DrawBitmap(image, D2D1::RectF(-tile, -tile, tile, tile), presence * float(std::min(1.0, .35 + place.Z * 1.6)), D2D1_INTERPOLATION_MODE_LINEAR);
+			}
 		}
 		_paint->SetTransform(D2D1::Matrix3x2F::Identity());
-		_paint->PopLayer();
+		fill(size, sun, { { 0, D2D1::ColorF(1, 1, 1, .16f) }, { .35f, D2D1::ColorF(0, 0, 0, 0) }, { .72f, D2D1::ColorF(0, 0, 0, .34f) }, { 1, D2D1::ColorF(0, 0, 0, .8f) } }, size * 1.65f);
 	}
 
 	void Desktop::_Draw()
@@ -1364,7 +1434,7 @@ namespace app
 			bool isFront = !_is_dark && _IsFront();
 			HANDLE handles[2]{ change, owner };
 			DWORD count = owner ? 2 : 1;
-			DWORD wait = isMoving ? 0 : isFront ? 200 : INFINITE;
+			DWORD wait = isMoving ? 0 : isFront ? 200 : _is_dark ? INFINITE : !GetForegroundWindow() || ClassOf(GetForegroundWindow()) == L"Shell_TrayWnd" ? 1000 : INFINITE;
 			DWORD signal = MsgWaitForMultipleObjectsEx(count, handles, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
 			MSG message{};
@@ -1425,16 +1495,30 @@ namespace app
 			if (_phase == Phase::Real)
 			{
 				if (!isFront)
+				{
+					_calm_since = 0;
 					continue;
+				}
 				if (!IsWindow(_list) || !IsWindowVisible(_list))
 				{
 					code = 3;
 					break;
 				}
-				LASTINPUTINFO input{ sizeof(input) };
-				GetLastInputInfo(&input);
-				if (GetTickCount() - input.dwTime >= DWORD(_values.DesktopDelay * 1000) && !_IsBusy())
+				POINT point{};
+				GetCursorPos(&point);
+				bool isMoved = std::abs(point.x - _pointer.x) + std::abs(point.y - _pointer.y) > 2;
+				_pointer = point;
+				bool isNear = false;
+				for (const auto& sprite : _sprites)
+					isNear = isNear || std::hypot(sprite.Real.x + _icon / 2 - (point.x - _area.left), sprite.Real.y + _icon / 2 - (point.y - _area.top)) < 70 * _dpi + _icon / 2;
+				ULONGLONG now = GetTickCount64();
+				if (!_calm_since || (isMoved && isNear) || IsKeyDown() || _IsBusy())
+					_calm_since = now;
+				if (now - _calm_since >= ULONGLONG(_values.DesktopDelay * 1000))
+				{
+					_calm_since = 0;
 					_Begin(Phase::Lift);
+				}
 				continue;
 			}
 

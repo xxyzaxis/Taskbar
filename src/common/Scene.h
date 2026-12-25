@@ -32,7 +32,7 @@ namespace app
 
 	inline double SceneBody(int style)
 	{
-		static const double sizes[] = { 0, .4, .36, .17, .78, .13, .12, 0, 0 };
+		static const double sizes[] = { 0, .5, .44, .17, .78, .13, .12, 0, 0 };
 		return sizes[style];
 	}
 

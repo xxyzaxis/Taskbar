@@ -42,6 +42,7 @@ namespace app
 		{
 			int Style = 0;
 			std::vector<wuxs::Rectangle> Dots;
+			std::vector<wuxs::Rectangle> Tiles;
 		};
 
 		std::vector<Card> _cards;

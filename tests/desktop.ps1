@@ -21,7 +21,7 @@ Prepare-Desktop
 $first = Places; "icons $($first.Count)"; [void](Shot 'before')
 Key 0x5B; Start-Sleep 2; $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $left, $top, $gear = if ($wide) { 543, 154, @(1260, 987) } else { 639, 294, @(1162, 985) }
 Click $gear[0] $gear[1]; Start-Sleep 1; Click ($left + 70) ($top + 95 + 185); Start-Sleep 1; $one = Shot 'gallery'; Start-Sleep -Milliseconds 600; $two = Shot 'gallery-2'; Check 'previews move' ((Differ $one $two) -gt 8) (Differ $one $two)
-$pick = Find-Element 'Saturn' 'NameProperty'; if ($pick) { $pick.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; Start-Sleep 5; [void](Shot 'chosen'); Key 0x1B; Start-Sleep 1
+$pick = Find-Element 'Saturn' 'NameProperty'; if ($pick) { $pick.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; Start-Sleep 5; [void](Shot 'chosen'); Key 0x1B; Start-Sleep 6; $n = Spins 'closed-start'; Check 'moves right after closing Start' ($n -gt 60) $n
 Check 'scene starts from settings' (@(Scene).Count -eq 1); Spare; Start-Sleep 5
 $n = Spins 'saturn'; Check 'icons spin' ($n -gt 60) $n
 $cost = (Get-Process -Id (Scene).ProcessId).TotalProcessorTime.TotalMilliseconds; Start-Sleep 2; "moving cpu $([int](((Get-Process -Id (Scene).ProcessId).TotalProcessorTime.TotalMilliseconds - $cost) / 20))% of one core, memory $([int]((Get-Process -Id (Scene).ProcessId).WorkingSet64 / 1MB)) MB"
@@ -43,6 +43,7 @@ public static bool Menu() { bool found = false; EnumWindows((w, d) => { R r; if 
 '@
 Click 1000 14 -Right; $until = (Get-Date).AddSeconds(6); while (-not [Look]::Menu() -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 600; [void](Shot 'menu'); Check 'right-click while spinning opens the menu' ([Look]::Menu()); $now = Places; Check 'icons stay in the scene' (@($now.Values | ? { $_[0] -lt 330 -and $_[1] -lt 420 }).Count -lt 6) @($now.Values | ? { $_[0] -lt 330 -and $_[1] -lt 420 }).Count
 Start-Sleep 3; Check 'menu stays open' ([Look]::Menu()); Key 0x1B; Start-Sleep 5; $n = Spins 'after-menu'; Check 'spins again after a menu' ($n -gt 40) $n
+Click 300 60; Move-To 960 540; Start-Sleep -Milliseconds 800; Move-To 1700 200; foreach ($i in 1..40) { Move-To (1690 + $i % 3 * 6) 200; Start-Sleep -Milliseconds 100 }; $n = Spins 'restless-mouse'; Check 'starts while the mouse keeps moving away from icons' ($n -gt 60) $n
 Click 1700 300; Start-Sleep -Milliseconds 80; Click 1700 300; Start-Sleep 1; $n = Spins 'after-click'; Check 'keeps spinning after clicking empty space' ($n -gt 40) $n
 foreach ($i in 1..8) { Click (1690 + $i) 300; Start-Sleep -Milliseconds (120 + 13 * $i) }; $n = Spins 'after-clicks'; Check 'keeps spinning after many clicks' ($n -gt 40) $n; Key 0x11; Start-Sleep -Milliseconds 700; $one = Shot 'after-key'; Start-Sleep -Milliseconds 500; $two = Shot ''; Check 'a key press settles the icons' ((Differ $one $two) -lt 20) (Differ $one $two); Start-Sleep 3
 foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 2; $n = Spins $pair[1]; Check "$($pair[1]) spins" ($n -gt 20) $n }

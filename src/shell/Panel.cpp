@@ -855,6 +855,22 @@ namespace app
 				wuxc::Canvas::SetTop(ball, 34 - size);
 				wuxc::Canvas::SetZIndex(ball, 100);
 				area.Children().Append(ball);
+				const wu::Color paints[] = { { 255, 76, 194, 255 }, { 255, 255, 112, 67 }, { 255, 108, 203, 95 }, { 255, 255, 202, 40 }, { 255, 171, 122, 232 }, { 255, 240, 240, 240 }, { 255, 236, 78, 104 } };
+				for (int tile = 0; tile < 40 && (style == ScenePlanet || style == SceneSaturn); tile++)
+				{
+					wuxs::Rectangle square;
+					square.Name(L"StyleDot");
+					square.Width(size * .36);
+					square.Height(size * .36);
+					square.RadiusX(1);
+					square.RadiusY(1);
+					square.Fill(wuxm::SolidColorBrush(paints[(tile * 3) % 7]));
+					square.RenderTransformOrigin({ .5f, .5f });
+					square.RenderTransform(wuxm::CompositeTransform());
+					wuxc::Canvas::SetZIndex(square, 100);
+					area.Children().Append(square);
+					card.Tiles.push_back(square);
+				}
 			}
 			int count = style == SceneOff ? 8 : style == SceneAtom ? 9 : style == SceneCarousel ? 10 : 14;
 			for (int index = 0; index < count; index++)
@@ -912,6 +928,14 @@ namespace app
 			grid.Children().Append(button);
 		}
 		_group.Children().Append(grid);
+		wuxc::TextBlock hint;
+		hint.Text(L"Moves while the desktop is in focus. Close Start or click the desktop to see it.");
+		hint.FontFamily(TextFont());
+		hint.FontSize(12);
+		hint.TextWrapping(wux::TextWrapping::Wrap);
+		hint.Foreground(_Ink(140));
+		hint.Margin({ 0, 6, 0, 4 });
+		_group.Children().Append(hint);
 		_Animate();
 
 		if (!_timer)
@@ -938,6 +962,25 @@ namespace app
 		double time = GetTickCount64() / 1000.0 * .8 * values.DesktopSpeed / 100 * (values.DesktopReverse ? -1 : 1);
 		for (auto& card : _cards)
 		{
+			int used = 0;
+			double ball = SceneBody(card.Style) * 31;
+			for (int row = 0; row < 5 && !card.Tiles.empty(); row++)
+			{
+				const int sizes[] = { 5, 9, 12, 9, 5 };
+				double down = 3.14159265 * (row + .5) / 5;
+				for (int item = 0; item < sizes[row]; item++)
+				{
+					auto& tile = card.Tiles[used++];
+					double angle = 6.2831853 * (item + (row % 2) * .5) / sizes[row] - time * 1.1;
+					double depth = std::sin(down) * std::sin(angle);
+					auto shift = tile.RenderTransform().as<wuxm::CompositeTransform>();
+					shift.TranslateX(54 - ball * .18 + std::sin(down) * std::cos(angle) * ball * .95);
+					shift.TranslateY(34 - ball * .18 - std::cos(down) * ball * .95);
+					shift.ScaleX(std::max(.1, std::abs(std::sin(angle))));
+					shift.ScaleY(std::max(.3, std::sin(down)));
+					tile.Opacity(depth <= .05 ? 0 : std::min(1.0, .3 + depth));
+				}
+			}
 			auto points = ScenePlace(card.Style, int(card.Dots.size()), time, values.DesktopTilt);
 			double wide = 47 / SceneReach(card.Style);
 			for (size_t index = 0; index < points.size(); index++)
