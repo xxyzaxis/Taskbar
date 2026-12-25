@@ -5,9 +5,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        script: ["restart.ps1 -Flag 80", "restart.ps1 -Flag 81", "restart.ps1 -Flag 82", "restart.ps1 -Flag 83"]
-        copy: [1, 2]
+        os: [windows-2025]
+        script: ["restart.ps1 -Stock -Wait 1500", "restart.ps1 -Flag 80 -Wait 1500", "restart.ps1 -Flag 83 -Wait 1500"]
+        copy: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
