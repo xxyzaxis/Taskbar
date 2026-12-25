@@ -11,7 +11,7 @@ function Differ($a, $b) { $n = 0; for ($x = 100; $x -lt 1820; $x += 12) { for ($
 function Moved($a, $b) { $far = 0; foreach ($key in $a.Keys) { if (-not $b[$key] -or [math]::Abs($a[$key][0] - $b[$key][0]) -gt 2 -or [math]::Abs($a[$key][1] - $b[$key][1]) -gt 2) { $far++ } }; $far }
 function Overlaps($map) { $list = @($map.Values); $n = 0; for ($i = 0; $i -lt $list.Count; $i++) { for ($j = $i + 1; $j -lt $list.Count; $j++) { if ([math]::Abs($list[$i][0] + $list[$i][2] / 2 - $list[$j][0] - $list[$j][2] / 2) -lt 60 -and [math]::Abs($list[$i][1] - $list[$j][1]) -lt 60) { $n++ } } }; $n }
 function Scene { Get-CimInstance Win32_Process -Filter "Name='TaskbarStart.exe'" | ? CommandLine -match '--desktop ' }
-function Spare { Click 1000 14; Start-Sleep -Milliseconds 200; Move-To 1900 14 }
+function Spare { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Milliseconds 700; Click 1000 14; Start-Sleep -Milliseconds 200; Move-To 1900 14 }
 $desk = [Environment]::GetFolderPath('Desktop'); $maker = New-Object -ComObject WScript.Shell
 $programs = 'notepad', 'charmap', 'calc', 'mspaint', 'regedit', 'taskmgr', 'perfmon', 'cmd', 'write', 'control', 'eventvwr', 'msinfo32', 'cleanmgr', 'resmon'
 foreach ($name in $programs) { $path = "$env:SystemRoot\System32\$name.exe"; if (-not (Test-Path $path)) { $path = "$env:SystemRoot\$name.exe" }; if (Test-Path $path) { $link = $maker.CreateShortcut("$desk\Test $name.lnk"); $link.TargetPath = $path; $link.Save() } }
@@ -34,8 +34,11 @@ Move-To $x $y; Start-Sleep -Milliseconds 400; [Native]::mouse_event(2, 0, 0, 0, 
 $held = (Places)['Test notepad']; Spare; Start-Sleep 5; [void](Shot 'pinned'); $still = (Places)['Test notepad']; Check 'dragged icon stays where it was put' ([math]::Abs($held[0] - 1660) -lt 90 -and [math]::Abs($still[0] - $held[0]) -le 2 -and [math]::Abs($still[1] - $held[1]) -le 2) "$held then $still"
 Click 1000 14 -Right; Start-Sleep 2; [void](Shot 'menu'); Key 0x1B; Start-Sleep 1
 foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 4; [void](Shot $pair[1]) }
-$id = (Scene).ProcessId; Stop-Process -Id $id -Force; Start-Sleep 6; $now = @(Scene); Check 'recovers when killed' ($now.Count -eq 1 -and $now[0].ProcessId -ne $id) "$($now.Count)"; [void](Shot 'recovered')
+Rename-Item "$desk\Test cmd.lnk" 'Test renamed.lnk'; Spare; Start-Sleep 5
+$id = (Scene).ProcessId; Stop-Process -Id $id -Force; Start-Sleep 7; $now = @(Scene); Check 'recovers when killed' ($now.Count -eq 1 -and $now[0].ProcessId -ne $id) "$($now.Count)"; [void](Shot 'recovered'); $kept = (Places)['Test notepad']; Check 'hand-placed icon survives a restart' ([math]::Abs($kept[0] - $held[0]) -le 2 -and [math]::Abs($kept[1] - $held[1]) -le 2) "$held then $kept"
+$first['Test renamed'] = $first['Test cmd']; $first.Remove('Test cmd')
 [void](App '--off'); Start-Sleep 4; $back = Places; [void](Shot 'off'); Check 'turning off restores every icon' ((Moved $first $back) -eq 0) "$(Moved $first $back) moved"; Check 'scene process ends' (@(Scene).Count -eq 0)
-[void](App '--on'); Start-Sleep 6; Check 'comes back on' (@(Scene).Count -eq 1); [void](App '--uninstall --silent'); Start-Sleep 14; $gone = Places; [void](Shot 'uninstalled'); Check 'uninstall restores every icon' ((Moved $first $gone) -eq 0) "$(Moved $first $gone) moved"
-foreach ($name in $programs) { Remove-Item "$desk\Test $name.lnk" -EA SilentlyContinue }
+[void](App '--on'); Start-Sleep 7; Check 'comes back on' (@(Scene).Count -eq 1); Get-Process TaskbarStart | Stop-Process -Force; Start-Sleep 1; Check 'scene left icons moved' ((Moved $first (Places)) -gt 5); [void](App '--off'); Start-Sleep 7; $back = Places; Check 'restores after everything was killed' ((Moved $first $back) -eq 0) "$(Moved $first $back) moved"
+[void](App '--on'); Start-Sleep 7; [void](App '--uninstall --silent'); Start-Sleep 14; $gone = Places; [void](Shot 'uninstalled'); Check 'uninstall restores every icon' ((Moved $first $gone) -eq 0) "$(Moved $first $gone) moved"
+Remove-Item "$desk\Test renamed.lnk" -EA SilentlyContinue; foreach ($name in $programs) { Remove-Item "$desk\Test $name.lnk" -EA SilentlyContinue }
 exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
