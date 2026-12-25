@@ -106,8 +106,8 @@ Key 0x11, 0x12, 0x10, 0x55; Start-Sleep 7; Is-Transparent 'killswitch-on'
 Check 'command turns off' ((App '--off') -eq 0); Start-Sleep 3
 Check 'command turns on' ((App '--on') -eq 0); Start-Sleep 5; Is-Transparent 'command-on'
 
-$faults = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart'
-Check 'no crashes logged' (-not $faults) ($faults | % { ($_.Message -split "`n")[0..3] -join ' ' })
+$faults = @(Own-Crashes)
+Check 'no crashes logged' ($faults.Count -eq 0) $faults
 
 foreach ($round in 1..3) {
 	$process = Get-Process StartMenuExperienceHost -EA SilentlyContinue

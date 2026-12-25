@@ -21,10 +21,10 @@ Setting 'clock.spacing' 35
 Bump check; Check 'update is found' ((Wait-State 'available') -eq 'available') (State)
 Check 'nothing downloads by itself' (-not ((Requests) -match '\.exe'))
 Key 0x5B; Start-Sleep 3; [void](Shot 'update-icon'); Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; [void](Shot 'update-page'); Key 0x1B; Start-Sleep 1
-($original -replace 'sha256=....', 'sha256=0000') | Set-Content "$site\manifest.ini" -NoNewline
-Bump install; Check 'tampered download is rejected' ((Wait-State 'failed') -eq 'failed') (State)
+($original -replace 'sha256=....', 'sha256=0000') | Set-Content "$site\manifest.ini" -NoNewline; Copy-Item "$site\manifest.ini" "$Base\manifest.ini" -Force
+Bump install; Check 'tampered download is rejected' ((Wait-State 'failed' 40) -eq 'failed') (State)
 Check 'version unchanged after rejection' ((Get-ItemProperty $key).DisplayVersion -eq '0.0.1')
-$original | Set-Content "$site\manifest.ini" -NoNewline
+$original | Set-Content "$site\manifest.ini" -NoNewline; Remove-Item "$Base\manifest.ini"
 Bump check; [void](Wait-State 'available')
 if ($wide) { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; Click ($left + 280) ($top + 282); [void](Shot 'update-click') } else { Key 0x5B; Start-Sleep 2; Click ($gear[0] - 44) $gear[1]; Start-Sleep 2; Click ($left + 280) ($top + 282); [void](Shot 'update-click') }
 $until = (Get-Date).AddSeconds(45); while ((Get-ItemProperty $key).DisplayVersion -ne $latest -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
@@ -35,6 +35,9 @@ Check 'startup kept' ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Curren
 Check 'one module loaded' (@(Get-Process explorer | % { $_.Modules } | ? ModuleName -like 'style-*').Count -eq 1)
 Check 'background runs' (@(Get-Process TaskbarStart).Count -eq 1)
 Check 'installed file is the published one' ((Get-FileHash "$Base\TaskbarStart.exe").Hash -eq (Get-FileHash "$site\$latest\Setup-$arch.exe").Hash)
+'--- busy'; [void](App '--install --startup' "$PWD\dist\test\Setup-$arch.exe"); Start-Sleep 8; Bump check; [void](Wait-State 'available'); $text = (Get-Content $Ini -Raw) -replace 'update.check=\d+', 'update.check=900'; [IO.File]::WriteAllText($Ini, $text); Start-Sleep -Milliseconds 60; $text = $text -replace 'update.install=\d+', 'update.install=900'; [IO.File]::WriteAllText($Ini, $text)
+$until = (Get-Date).AddSeconds(45); while ((Get-ItemProperty $key).DisplayVersion -ne $latest -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+Check 'update click during a check is not lost' ((Get-ItemProperty $key).DisplayVersion -eq $latest) (Get-ItemProperty $key).DisplayVersion; Start-Sleep 8
 [void](App '--uninstall --silent'); $until = (Get-Date).AddSeconds(25); while ((Test-Path $Base) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }; Start-Sleep 4
 $setup = Start-Process "$PWD\dist\test\Setup-$arch.exe" -PassThru; Start-Sleep 4; [void](Shot 'setup'); (New-Object -ComObject WScript.Shell).AppActivate($setup.Id) | Out-Null; Key 0x0D
 $until = (Get-Date).AddSeconds(45); while ((Get-ItemProperty $key -EA SilentlyContinue).DisplayVersion -ne $latest -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
