@@ -18,6 +18,7 @@ public static class Opening {
 '@
 $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $left, $bottom = if ($wide) { 543, 1000 } else { 639, 990 }
 function Middle($values) { $sorted = @($values | Sort-Object); $sorted[[int][math]::Floor($sorted.Count / 2)] }
+function Spare-Desk { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Milliseconds 500; Click 1700 60; Move-To 1700 40 }
 $script:Found = @{}
 function Series($name) {
 	$rows = foreach ($pass in 1..7) { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Milliseconds 500; Click 1700 60; Move-To 1700 40; Start-Sleep 4; ,([Opening]::Measure($left + 3, $bottom - 300, 18, 200)); Start-Sleep -Milliseconds 500; Key 0x1B; Start-Sleep -Milliseconds 500 }
@@ -33,4 +34,5 @@ Key 0x5B; Start-Sleep 2; [void](Shot 'reopened'); Key 0x1B; Start-Sleep 1
 Setting 'desktop.style' 1; Start-Sleep 5; Series 'planet'
 Setting 'desktop.style' 2; Start-Sleep 2; Series 'saturn'
 Check 'scene does not slow down Start' ($Found['planet'] -gt 0 -and $Found['planet'] -le $Found['no scene'] + 80 -and $Found['saturn'] -le $Found['no scene'] + 80) "$([int]$Found['planet']) and $([int]$Found['saturn']) ms, $([int]$Found['no scene']) ms without a scene"
+Spare-Desk; Start-Sleep 4; Key 0x5B, 0x10, 0x53; Start-Sleep 3; [void](Shot 'snip'); Setting 'general.dump' 77; $head = Get-Content "$Data\desktop-state.txt" -TotalCount 1; Check 'a screenshot shortcut keeps the scene' ($head -match 'phase 2') $head
 exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
