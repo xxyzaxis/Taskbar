@@ -11,7 +11,9 @@ for p in glob.glob(r'C:\Windows\SystemApps\MicrosoftWindows.Client.C*\*.dll')+[r
         off=struct.unpack('<I',m[1])[0]; sg=struct.unpack('<H',m[2])[0]
         if not 0<sg<=ns: continue
         r=sec[sg-1][3]+off; w=struct.unpack('<8I',d[r:r+32]); name=m[3].decode()[8:-12]
+        if 'explorer' not in n.lower(): print('OWN',n,name,hex(r),w)
         ids.setdefault(name,set()).update(x for x in w if 20000000<x<70000000)
+    names=set(re.findall(rb'[?@\w]*(?:TrayInFrame|TrayExtension|IsTrayIn|SystemTrayIn|TrayHost|ExtensionElement|SystemTrayExt)[ -~]{0,160}',s)); [print('NAME',n,q.decode()[:230]) for q in sorted(names)[:140]]
     print('scanned',n,len(ids))
 nt=ctypes.WinDLL('ntdll')
 class C(ctypes.Structure): _fields_=[('id',ctypes.c_uint32),('state',ctypes.c_uint32),('payload',ctypes.c_uint32)]
