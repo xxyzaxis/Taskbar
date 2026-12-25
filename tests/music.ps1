@@ -31,6 +31,7 @@ Click ($button - 28) 1056; Start-Sleep 2; Check 'play works' ((Title) -match 'pl
 Click $button 1056; Start-Sleep 3; Check 'next track works' ((Title) -match 'song2') (Title); [void](Shot 'next')
 Click ($x + 90) 1056; Start-Sleep 2; $card = Shot 'card'; Move-To 1000 400
 $found = $false; foreach ($cy in 800..1020) { $c = $card.GetPixel($x + 20, $cy); if ($c.R -gt 200 -and $c.G -lt 120 -and $c.B -lt 90) { $found = $true } }; Check 'widget card opens' $found
+Click ($x - 4 + 130 + 100) 992; Start-Sleep 2; $at = if ((Title) -match 'at(\d+)') { [int]$Matches[1] }; Check 'seek bar works' ($at -ge 62 -and $at -le 85) "$at s"
 Key 0x1B; Start-Sleep 1
 Setting 'media.place' 0; Start-Sleep 2; [void](Shot 'left'); Setting 'media.place' 2; Setting 'clock.position' 1; Start-Sleep 2; [void](Shot 'beside'); Setting 'clock.position' 0
 Setting 'media.buttons' 0; Setting 'media.width' 160; Start-Sleep 1; [void](Shot 'small'); Setting 'media.buttons' 1; Setting 'media.width' 260
