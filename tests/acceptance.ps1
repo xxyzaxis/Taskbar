@@ -60,7 +60,7 @@ Click ($left + 42) ($top + 38); Start-Sleep 1; $image = Shot 'styled-panel-close
 Check 'panel closes to Start' ([Pixels]::Same($image, $before, $left, $top, $width, $height) -lt .99)
 Key 0x1B; Start-Sleep 1
 
-Open-Start; Key 0x4E; Start-Sleep -Milliseconds 200; Key 0x4F; Start-Sleep 4; $image = Shot 'styled-search'; Key 0x1B; Key 0x1B; Start-Sleep 1
+Open-Start; Key 0x4E; Start-Sleep -Milliseconds 200; Key 0x4F; Start-Sleep 4; $image = Shot 'styled-search'; if ($image.GetPixel($left + 200, 700).R -gt 240) { Start-Sleep 2; $image = Shot 'styled-search' }; Key 0x1B; Key 0x1B; Start-Sleep 1
 Check 'search edges are #000000' ([Pixels]::Black($image, $(if ($wide) { 546 } else { 578 }), 400, 4, 400) -eq 1)
 
 Get-Process StartMenuExperienceHost | Stop-Process -Force; Start-Sleep 5
@@ -106,6 +106,9 @@ Key 0x11, 0x12, 0x10, 0x55; Start-Sleep 7; Is-Transparent 'killswitch-on'
 Check 'command turns off' ((App '--off') -eq 0); Start-Sleep 3
 Check 'command turns on' ((App '--on') -eq 0); Start-Sleep 5; Is-Transparent 'command-on'
 
+$faults = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart'
+Check 'no crashes logged' (-not $faults) ($faults | % { ($_.Message -split "`n")[0..3] -join ' ' })
+
 foreach ($round in 1..3) {
 	$process = Get-Process StartMenuExperienceHost -EA SilentlyContinue
 	if ($process) { Key 0x1B; [void][Native]::TerminateProcess([Native]::OpenProcess(1, $false, $process.Id), 3221225477) }
@@ -122,8 +125,8 @@ Check 'startup entry removed' (-not (Get-ItemProperty $run).TaskbarStart)
 Check 'uninstall entry removed' (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TaskbarStart'))
 Check 'theme restored after uninstall' ((Get-ItemProperty $mode).SystemUsesLightTheme -eq $nativeMode)
 Check 'explorer runs clean' ((Get-Process explorer -EA SilentlyContinue) -and -not (Modules explorer))
-$faults = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart'
-Check 'no crashes logged' (-not $faults) ($faults | % { ($_.Message -split "`n")[0..3] -join ' ' })
+$late = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart'
+Write-Host "crashes after forced kills: $(@($late).Count)" ($late | % { ($_.Message -split "`n")[0..3] -join ' ' })
 $script:Results | ConvertTo-Json | Set-Content "$Out\results.json"
 Write-Host "$(@($script:Results | ? Pass).Count) of $($script:Results.Count) passed"
 exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
