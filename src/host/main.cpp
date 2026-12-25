@@ -533,12 +533,16 @@ namespace
 		bool IsRenewalPending = false;
 		HANDLE Worker = nullptr;
 		bool IsInstalling = false;
+		bool IsInstallWaiting = false;
 		std::string Available;
 
 		void RunWorker(bool isInstalling)
 		{
 			if (Worker)
+			{
+				IsInstallWaiting = IsInstallWaiting || isInstalling;
 				return;
+			}
 
 			IsInstalling = isInstalling;
 			PublishUpdate(isInstalling ? "downloading" : "checking", Available);
@@ -563,6 +567,8 @@ namespace
 				Available = FindValue(text, "version");
 			bool isNewer = !Available.empty() && CompareVersions(Available, Narrow(APP_VERSION)) > 0;
 			PublishUpdate(isNewer ? "available" : code ? "failed" : "latest", isNewer ? Available : "");
+			if (std::exchange(IsInstallWaiting, false) && isNewer)
+				RunWorker(true);
 		}
 
 		void CheckOnTime()
@@ -687,7 +693,7 @@ namespace
 			if (next == Values)
 				return;
 
-			if (next.UpdateInstall != Values.UpdateInstall && !Available.empty())
+			if (next.UpdateInstall != Values.UpdateInstall)
 				RunWorker(true);
 			else if (next.UpdateCheck != Values.UpdateCheck)
 				RunWorker(false);
@@ -989,6 +995,11 @@ namespace
 		Manifest manifest;
 		if (!FetchManifest(text, manifest))
 			return 1;
+
+		Manifest known;
+		std::string stored;
+		if (ReadAll(BaseFolder() + L"\\manifest.ini", stored, 4096) && ParseManifest(stored, known) && CompareVersions(known.Version, manifest.Version) >= 0)
+			return 0;
 		return WriteAll(BaseFolder() + L"\\manifest.ini", text) ? 0 : 1;
 	}
 
@@ -997,7 +1008,23 @@ namespace
 		std::string text;
 		std::wstring path;
 		Manifest manifest;
-		if (!FetchManifest(text, manifest) || CompareVersions(manifest.Version, Narrow(APP_VERSION)) <= 0 || !Download(manifest, path))
+		FetchManifest(text, manifest);
+
+		Manifest known;
+		std::string stored;
+		if (ReadAll(BaseFolder() + L"\\manifest.ini", stored, 4096) && ParseManifest(stored, known) && CompareVersions(known.Version, manifest.Version) > 0)
+			manifest = known;
+		if (manifest.Path.empty() || CompareVersions(manifest.Version, Narrow(APP_VERSION)) <= 0)
+			return 1;
+
+		bool isReady = false;
+		for (int attempt = 0; attempt < 4 && !isReady; attempt++)
+		{
+			if (attempt)
+				Sleep(2500);
+			isReady = Download(manifest, path);
+		}
+		if (!isReady)
 			return 1;
 
 		HANDLE process = Launch(path, arguments);

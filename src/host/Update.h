@@ -113,11 +113,8 @@ namespace app
 		return isDone;
 	}
 
-	inline bool FetchManifest(std::string& text, Manifest& manifest)
+	inline bool ParseManifest(const std::string& text, Manifest& manifest)
 	{
-		if (!Fetch(L"manifest.ini", text, 4096))
-			return false;
-
 #ifdef _M_ARM64
 		std::string arch = "arm64";
 #elif defined(__aarch64__)
@@ -133,5 +130,10 @@ namespace app
 
 		manifest.Path = Widen(manifest.Version + "/Setup-" + arch + ".exe");
 		return true;
+	}
+
+	inline bool FetchManifest(std::string& text, Manifest& manifest)
+	{
+		return Fetch(L"manifest.ini", text, 4096) && ParseManifest(text, manifest);
 	}
 }

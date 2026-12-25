@@ -57,6 +57,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: Setup, path: dist }
       - run: |
+          git fetch -q --depth 1 origin updates && git worktree add -q ../previous FETCH_HEAD
+          last=$(sed -n 's/^version=//p' ../previous/manifest.ini)
+          [ -z "$last" ] || [ -e "dist/site/$last" ] || cp -r "../previous/$last" dist/site/
           cd dist/site
           git init -q -b updates
           git config user.name "github-actions[bot]"
