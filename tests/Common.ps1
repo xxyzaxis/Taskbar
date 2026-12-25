@@ -114,3 +114,17 @@ function Click-Element($id, $property = 'AutomationIdProperty') {
 	Start-Sleep -Milliseconds 900
 	$true
 }
+function Own-Crashes {
+	$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer|StartMenu|SearchHost|TaskbarStart')
+	if (-not $events) { return }
+	Start-Sleep 5
+	$reports = @(Get-ChildItem 'C:\ProgramData\Microsoft\Windows\WER', "$env:LOCALAPPDATA\Microsoft\Windows\WER" -Recurse -Filter Report.wer -EA SilentlyContinue | % { Get-Content $_.FullName -Raw })
+	foreach ($event in $events) {
+		$text = $event.Message -replace '\s+', ' '
+		$name = if ($text -match 'application name: ([^,]+)') { $Matches[1] }
+		$own = @($reports | ? { $_ -match [regex]::Escape($name) })
+		$isForeign = $own.Count -gt 0 -and -not ($own -match 'style-[0-9a-f]+\.dll')
+		Write-Host "CRASH module inside: $(if ($own.Count -eq 0) { 'unknown' } else { -not $isForeign }) $text"
+		if (-not $isForeign) { $text }
+	}
+}
