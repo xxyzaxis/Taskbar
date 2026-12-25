@@ -481,6 +481,12 @@ namespace app
 		return Solid(color);
 	}
 
+	wuxm::Brush Shell::OutlineBrush() const
+	{
+		auto color = ParseColor(Values.OutlineColor.empty() ? IsDarkColor(Values.StartColor) ? L"#FFFFFF" : L"#000000" : Values.OutlineColor, uint8_t(Values.OutlineStrength * 255 / 100));
+		return Solid(color);
+	}
+
 	std::wstring Shell::FormatDate() const
 	{
 		wchar_t text[128]{};
@@ -493,8 +499,8 @@ namespace app
 	{
 		auto host = CurrentHost();
 
-		if (type.ends_with(L".MenuFlyoutPresenter"))
-			return Track(element, Role::Menu);
+		if (host == Host::Explorer && (type.ends_with(L".MenuFlyoutPresenter") || type.ends_with(L".FlyoutPresenter")))
+			return;
 
 		if (host == Host::Explorer)
 		{
@@ -512,6 +518,8 @@ namespace app
 				Track(element, Role::FieldText);
 			else if (name == L"TaskbarFrameRepeater")
 				Track(element, Role::TaskbarStrip);
+			else if (type == L"SystemTray.SystemTrayFrame")
+				Track(element, Role::TaskbarTray);
 			else if (name == L"RunningIndicator")
 				Track(element, Role::TaskbarIndicator);
 			else if (name == L"DateInnerTextBlock")
@@ -547,11 +555,15 @@ namespace app
 			auto owner = parent ? wuxm::VisualTreeHelper::GetParent(parent) : nullptr;
 			auto kind = owner ? winrt::get_class_name(owner) : winrt::hstring();
 			auto direct = parent ? winrt::get_class_name(parent) : winrt::hstring();
-			if (kind == L"StartMenu.CategoryControl")
+			if (std::wstring_view(direct).ends_with(L"FlyoutPresenter"))
+				Track(element, Role::Menu);
+			else if (kind == L"StartMenu.CategoryControl")
 				Track(element, Role::Card);
 			else if (kind == L"StartMenu.FolderModal" || kind == L"StartMenu.ExpandedFolderList" || direct == L"StartMenu.FolderModal")
-				Track(element, Role::Surface);
+				Track(element, Role::Dropdown);
 		}
+		else if (name == L"PopupBorder" && host == Host::Start)
+			Track(element, Role::Dropdown);
 		else if (name == L"AcrylicOverlay" || name == L"LayerBorder" || name == L"AccentLayerBorder")
 			Track(element, Role::Outline);
 		else if (name == L"RootGridDropShadow" || name == L"StartDropShadow" || name == L"RightCompanionDropShadow" || name == L"DropShadow" || name == L"dropshadow")
@@ -611,7 +623,7 @@ namespace app
 		{
 			element.SizeChanged(Guard([this](auto&&, auto&&)
 			{
-				if (Values.Enabled && Values.ClockPosition)
+				if (Values.Enabled && IsArranged())
 					_Recheck();
 			}));
 		}
@@ -620,7 +632,7 @@ namespace app
 		{
 			element.LayoutUpdated(Guard([this](auto&&, auto&&)
 			{
-				if (!Values.Enabled || !Values.ClockPosition)
+				if (!Values.Enabled || !IsArranged())
 					return;
 
 				_CenterClocks();
@@ -645,6 +657,9 @@ namespace app
 					motion::Enter(sender.as<wux::UIElement>(), { 0, 6.f * Values.MotionIntensity / 100, 0 }, 1 - .03f * Values.MotionIntensity / 100, 200, 0, Values.MotionSpeed / 100.f);
 			}));
 		}
+
+		if (item.Kind == Role::TaskbarTray)
+			element.Loaded(Guard([this](auto&&, auto&&) { _Recheck(); }));
 
 		if (item.Kind == Role::TaskbarFill)
 		{
@@ -792,6 +807,11 @@ namespace app
 			});
 			break;
 
+		case Role::TaskbarTray:
+			choose(Values.TaskbarEdgeRight > 0, wux::FrameworkElement::MarginProperty(), [&] { return winrt::box_value(wux::Thickness{ 0, 0, double(Values.TaskbarEdgeRight), 0 }); });
+			_Recheck();
+			break;
+
 		case Role::TaskbarField:
 			choose(Values.TaskbarTransparent, wuxc::Border::BackgroundProperty(), [] { return Solid({}); });
 			choose(Values.TaskbarTransparent, wuxc::Border::BorderBrushProperty(), [] { return Solid({}); });
@@ -827,8 +847,13 @@ namespace app
 		case Role::Surface:
 		{
 			choose(true, wuxc::Border::BackgroundProperty(), [&] { return StartBrush(); });
-			choose(Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [&] { return Solid({}); });
-			choose(Values.StartHideBorders, wuxc::Border::BorderThicknessProperty(), [] { return winrt::box_value(wux::Thickness{}); });
+			choose(Values.OutlineStart || Values.StartHideBorders, wuxc::Border::BorderBrushProperty(), [&]() -> wf::IInspectable
+			{
+				if (Values.OutlineStart)
+					return OutlineBrush();
+				return Solid({});
+			});
+			choose(Values.OutlineStart || Values.StartHideBorders, wuxc::Border::BorderThicknessProperty(), [&] { return winrt::box_value(wux::ThicknessHelper::FromUniformLength(Values.OutlineStart ? Values.OutlineSize : 0)); });
 			break;
 		}
 
@@ -860,13 +885,10 @@ namespace app
 			break;
 
 		case Role::Menu:
-			if (CurrentHost() == Host::Explorer)
-				break;
-			choose(true, wuxc::Control::BackgroundProperty(), [&]
-			{
-				auto color = ParseColor(Values.StartColor, 255);
-				return Solid(color);
-			});
+		case Role::Dropdown:
+			choose(true, wuxc::Border::BackgroundProperty(), [&] { return Solid(ParseColor(Values.StartColor, 255)); });
+			choose(Values.OutlineMenus, wuxc::Border::BorderBrushProperty(), [&] { return OutlineBrush(); });
+			choose(Values.OutlineMenus, wuxc::Border::BorderThicknessProperty(), [&] { return winrt::box_value(wux::ThicknessHelper::FromUniformLength(Values.OutlineSize)); });
 			break;
 
 		case Role::Section:
@@ -939,6 +961,11 @@ namespace app
 		_CenterClock(time);
 	}
 
+	bool Shell::IsArranged() const
+	{
+		return Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft;
+	}
+
 	void Shell::_Recheck()
 	{
 		SetTimer(_window, 5, 150, nullptr);
@@ -988,54 +1015,90 @@ namespace app
 			cell = parent;
 		}
 
-		if (!Values.Enabled || !Values.ClockPosition)
-		{
-			Unset(strip, wux::FrameworkElement::MarginProperty());
+		bool isBeside = Values.Enabled && Values.ClockPosition;
+		if (!isBeside)
 			Unset(button, wux::UIElement::RenderTransformProperty());
-			return;
-		}
+		if (!Values.Enabled || !IsArranged())
+			return Unset(strip, wux::FrameworkElement::MarginProperty());
 
 		double width = button.ActualWidth();
-		if (width < 1 || strip.ActualWidth() < 1)
+		double space = root.as<wux::FrameworkElement>().ActualWidth();
+		if (width < 1 || strip.ActualWidth() < 1 || space < 1)
 			return;
 
-		auto spot = cell.try_as<wux::FrameworkElement>();
-		double inset = spot ? std::max(0.0, spot.TransformToVisual(button).TransformPoint({ 0, 0 }).X - 4.0) : 0;
-		if (inset > width / 4)
-			inset = 0;
-		double content = width - (Values.ClockBell ? inset : inset * 2);
-		double gap = 4 + Values.ClockOffsetX;
-		if (std::abs(button.Margin().Right + width) > .5)
-		{
-			Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
-			_Recheck();
-		}
-		if (std::abs(strip.Margin().Right - content - gap) > .5)
-		{
-			Set(strip, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, content + gap, 0 }));
-			_Recheck();
-		}
-
-		double edge = 0;
+		double first = 1e9;
+		double last = -1e9;
+		double base = strip.TransformToVisual(root).TransformPoint({ 0, 0 }).X;
 		for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
 		{
 			auto item = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
 			if (!item || item.Visibility() == wux::Visibility::Collapsed || item.ActualWidth() < 1 || winrt::get_class_name(item) == L"Taskbar.AugmentedEntryPointButton")
 				continue;
 
-			auto place = item.ActualOffset();
-			if (place.x > -1000)
-				edge = std::max(edge, double(place.x) + item.ActualWidth());
+			double place = item.ActualOffset().x;
+			if (place < -1000)
+				continue;
+			first = std::min(first, base + place);
+			last = std::max(last, base + place + item.ActualWidth());
 		}
-		if (edge < 1)
+		if (last < first)
 			return;
+
+		auto stack = wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>();
+		if (!stack || stack.ActualWidth() < 1)
+			return;
+
+		double inset = stack.TransformToVisual(button).TransformPoint({ 0, 0 }).X;
+		double content = isBeside && Values.ClockBell ? width - inset : stack.ActualWidth();
+		double gap = 8 + Values.ClockOffsetX;
+		double block = isBeside ? content + gap : 0;
+		double side = Values.ClockSide ? -1 : 1;
+
+		DWORD isCentered = 1;
+		DWORD size = sizeof(isCentered);
+		RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", RRF_RT_REG_DWORD, nullptr, &isCentered, &size);
+
+		double left = Values.TaskbarEdgeLeft;
+		double right = 0;
+		if (isCentered)
+		{
+			double move = Values.TaskbarShift;
+			if (isBeside && Values.ClockAnchor == 0)
+				move -= side * (block + 10) / 2;
+			if (isBeside && Values.ClockAnchor == 2)
+				move -= side * ((last - first) / 2 + gap + content / 2);
+
+			right = left;
+			if (move > 0)
+				left += 2 * move;
+			else
+				right -= 2 * move;
+		}
+		else
+			left += std::max(0, Values.TaskbarShift) + (isBeside && Values.ClockSide ? block : 0);
+
+		auto margin = strip.Margin();
+		if (std::abs(margin.Left - left) > .5 || std::abs(margin.Right - right) > .5)
+		{
+			Set(strip, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ left, 0, right, 0 }));
+			_Recheck();
+		}
+		if (!isBeside)
+			return;
+
+		if (std::abs(button.Margin().Right + width) > .5)
+		{
+			Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
+			_Recheck();
+		}
 
 		auto current = button.RenderTransform().try_as<wuxm::TranslateTransform>();
 		double shown = current ? current.X() : 0;
 		double shift = current ? winrt::unbox_value<double>(current.GetAnimationBaseValue(wuxm::TranslateTransform::XProperty())) : 0;
 		double origin = button.TransformToVisual(root).TransformPoint({ 0, 0 }).X - shown;
-		double target = strip.TransformToVisual(root).TransformPoint({ 0, 0 }).X + edge + gap - inset;
+		double target = (Values.ClockSide ? first - gap - content : last + gap) - inset;
 		double next = std::round(target - origin);
+		_arrangement = L"icons " + std::to_wstring(int(first)) + L" " + std::to_wstring(int(last)) + L" clock " + std::to_wstring(int(origin + shown + inset)) + L" " + std::to_wstring(int(origin + shown + inset + content)) + L" screen " + std::to_wstring(int(space));
 		if (current && std::abs(next - shift) < .5)
 			return;
 
@@ -1227,6 +1290,8 @@ namespace app
 	{
 		DeleteFileW((RootFolder() + L"\\data\\tree-" + std::to_wstring(int(CurrentHost())) + L"-" + std::to_wstring(GetCurrentThreadId()) + L".txt").c_str());
 
+		if (!_arrangement.empty())
+			Log(_arrangement);
 		Log(L"tracked " + std::to_wstring(_tracked.size()) + L" overrides " + std::to_wstring(_overrides.size()));
 
 		std::vector<void*> seen;

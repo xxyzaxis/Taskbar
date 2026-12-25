@@ -1,18 +1,28 @@
 . ./tests/Common.ps1
 Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 7; Click 1000 500; Start-Sleep 3
-[void](Shot 'tray')
-Setting 'clock.position' 1; Start-Sleep 2; Move-To 1000 500; $first = Shot 'centered'
-Setting 'general.dump' 1; Start-Sleep 1; Copy-Item "$Data\tree-0*" $Out
-Start-Process notepad; Start-Process charmap; Start-Sleep 5; [void](Shot 'centered-more-apps')
-$notes = Get-Process notepad, charmap -EA SilentlyContinue; $notes | Stop-Process -Force; Start-Sleep 3; [void](Shot 'centered-fewer-apps')
-Setting 'clock.bell' 1; Start-Sleep 1; [void](Shot 'centered-bell'); Setting 'clock.bell' 0
-Setting 'clock.dateformat' 'dddd, d MMMM yyyy'; Start-Sleep 1; [void](Shot 'centered-long'); Setting 'clock.dateformat' 'd MMMM yyyy'; Start-Sleep 1
-Setting 'taskbar.align' 0; Start-Sleep 5; [void](Shot 'centered-left'); Setting 'taskbar.align' -1; Start-Sleep 5
-Get-Process explorer | Stop-Process -Force; Start-Sleep 11; Key 0x1B; Start-Sleep 12; Start-Sleep 1; Move-To 1000 500; [void](Shot 'centered-restarted')
-foreach ($round in 1..3) { $cpu = (Get-Process explorer | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum; Start-Sleep 8; Write-Host "explorer CPU $((Get-Process explorer | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum - $cpu) ms in 8 s" }
-Setting 'general.dump' 5; Start-Sleep 1; Copy-Item "$Data\tree-0*" $Out
-Click 1235 1056; Start-Sleep 3; [void](Shot 'clicked'); Key 0x1B; Start-Sleep 1
+$script:Turn = 0
+function Layout($tag) {
+	Start-Sleep 2; $script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 500
+	$line = Get-Content "$Data\shell-0.log" | Select-String 'icons (-?\d+) (-?\d+) clock (-?\d+) (-?\d+) screen (\d+)' | Select-Object -Last 1
+	$n = $line.Matches[0].Groups[1..5] | % { [int]$_.Value }; [void](Shot $tag)
+	$script:Icons = $n[0], $n[1]; $script:Clock = $n[2], $n[3]; $script:Middle = $n[4] / 2; Write-Host "$tag icons $($n[0])-$($n[1]) clock $($n[2])-$($n[3]) screen $($n[4])"
+}
+function Near($name, $value, $wanted) { Check $name ([math]::Abs($value - $wanted) -le 2) "$value, expected $wanted" }
+function Group-Center { if ($Clock[0] -gt $Icons[0]) { ($Icons[0] + 10 + $Clock[1]) / 2 } else { ($Clock[0] + $Icons[1] - 10) / 2 } }
+Setting 'clock.position' 1; Layout 'group'; Near 'group is centered' (Group-Center) $Middle; Near 'gap to icons' ($Clock[0] - $Icons[1]) 8
+Start-Process notepad; Start-Process charmap; Start-Sleep 4; Layout 'more-apps'; Near 'centered with more apps' (Group-Center) $Middle; Near 'gap with more apps' ($Clock[0] - $Icons[1]) 8
+Get-Process notepad, charmap -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Layout 'fewer-apps'; Near 'centered with fewer apps' (Group-Center) $Middle
+Setting 'clock.offsetx' 40; Layout 'gap40'; Near 'custom gap' ($Clock[0] - $Icons[1]) 48; Near 'centered with custom gap' (Group-Center) $Middle; Setting 'clock.offsetx' 0
+Setting 'clock.side' 1; Layout 'left-side'; Near 'clock on the left' ($Icons[0] - $Clock[1]) 8; Near 'centered on the left' (Group-Center) $Middle; Setting 'clock.side' 0
+Setting 'clock.anchor' 1; Layout 'icons-only'; Near 'icons centered' (($Icons[0] + $Icons[1]) / 2) $Middle
+Setting 'clock.anchor' 2; Layout 'clock-only'; Near 'clock centered' (($Clock[0] + $Clock[1]) / 2) $Middle; Setting 'clock.anchor' 0
+Setting 'taskbar.shift' 150; Layout 'shifted'; Near 'moved by 150' (Group-Center) ($Middle + 150); Setting 'taskbar.shift' 0
+Setting 'taskbar.edgeright' 120; Setting 'taskbar.edgeleft' 80; Layout 'edges'; Near 'centered with edges' (Group-Center) $Middle; Setting 'taskbar.edgeright' 0; Setting 'taskbar.edgeleft' 0
+Setting 'clock.dateformat' 'dddd, d MMMM yyyy'; Layout 'long-date'; Near 'centered with long date' (Group-Center) $Middle; Setting 'clock.dateformat' 'd MMMM yyyy'
+[void][Native]::SystemParametersInfo(0x9F, 2, [IntPtr]::Zero, 1); Start-Sleep 4; Layout 'scale-150'; Near 'centered at 150% scale' (Group-Center) $Middle; Near 'gap at 150% scale' ($Clock[0] - $Icons[1]) 8
+[void][Native]::SystemParametersInfo(0x9F, 0, [IntPtr]::Zero, 1); Start-Sleep 4
+Get-Process explorer | Stop-Process -Force; Start-Sleep 10; Key 0x1B; Layout 'restarted'; Near 'centered after restart' (Group-Center) $Middle; Near 'gap after restart' ($Clock[0] - $Icons[1]) 8
 [void](App '--off'); Start-Sleep 4; [void](Shot 'off')
-Get-Content "$Data\shell-0.log"
-exit 0
+Get-Content "$Data\shell-0.log" | Select-String 'failed'
+exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })

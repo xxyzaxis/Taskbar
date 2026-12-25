@@ -21,6 +21,11 @@ namespace app
 		int StartBlur = 0;
 		int StartHideBorders = 1;
 		int StartTheme = 0;
+		int OutlineStart = 0;
+		int OutlineMenus = 1;
+		int OutlineSize = 1;
+		int OutlineStrength = 22;
+		std::wstring OutlineColor;
 		std::wstring Accent;
 
 		int TaskbarTransparent = 1;
@@ -32,6 +37,9 @@ namespace app
 		int TaskbarTaskView = -1;
 		int TaskbarAlign = -1;
 		int TaskbarAutoHide = -1;
+		int TaskbarShift = 0;
+		int TaskbarEdgeLeft = 0;
+		int TaskbarEdgeRight = 0;
 
 		std::wstring ClockFont = L"Bahnschrift SemiCondensed";
 		int ClockWeight = 400;
@@ -41,6 +49,8 @@ namespace app
 		int ClockLineGap = 0;
 		int ClockPosition = 0;
 		int ClockBell = 0;
+		int ClockAnchor = 0;
+		int ClockSide = 0;
 		int ClockAlign = 0;
 		int ClockOffsetX = 0;
 		int ClockOffsetY = 0;
@@ -107,6 +117,10 @@ namespace app
 			{ "start.blur", &Settings::StartBlur, 0, 1 },
 			{ "start.hideborders", &Settings::StartHideBorders, 0, 1 },
 			{ "start.theme", &Settings::StartTheme, 0, 3 },
+			{ "outline.start", &Settings::OutlineStart, 0, 1 },
+			{ "outline.menus", &Settings::OutlineMenus, 0, 1 },
+			{ "outline.size", &Settings::OutlineSize, 1, 3 },
+			{ "outline.strength", &Settings::OutlineStrength, 5, 100 },
 			{ "taskbar.transparent", &Settings::TaskbarTransparent, 0, 1 },
 			{ "taskbar.opacity", &Settings::TaskbarOpacity, 0, 100 },
 			{ "taskbar.blur", &Settings::TaskbarBlur, 0, 1 },
@@ -116,13 +130,18 @@ namespace app
 			{ "taskbar.taskview", &Settings::TaskbarTaskView, -1, 1 },
 			{ "taskbar.align", &Settings::TaskbarAlign, -1, 1 },
 			{ "taskbar.autohide", &Settings::TaskbarAutoHide, -1, 1 },
+			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
+			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },
+			{ "taskbar.edgeright", &Settings::TaskbarEdgeRight, 0, 600 },
+			{ "clock.anchor", &Settings::ClockAnchor, 0, 2 },
+			{ "clock.side", &Settings::ClockSide, 0, 1 },
 			{ "clock.weight", &Settings::ClockWeight, 0, 900 },
 			{ "clock.timesize", &Settings::ClockTimeSize, 0, 20 },
 			{ "clock.datesize", &Settings::ClockDateSize, 0, 16 },
 			{ "clock.position", &Settings::ClockPosition, 0, 1 },
 			{ "clock.bell", &Settings::ClockBell, 0, 1 },
 			{ "clock.align", &Settings::ClockAlign, 0, 2 },
-			{ "clock.offsetx", &Settings::ClockOffsetX, -4, 24 },
+			{ "clock.offsetx", &Settings::ClockOffsetX, -4, 200 },
 			{ "clock.offsety", &Settings::ClockOffsetY, -8, 8 },
 			{ "clock.spacing", &Settings::ClockSpacing, -50, 200 },
 			{ "clock.linegap", &Settings::ClockLineGap, -4, 6 },
@@ -153,6 +172,7 @@ namespace app
 	{
 		static const std::vector<TextField> fields{
 			{ "start.color", &Settings::StartColor, true },
+			{ "outline.color", &Settings::OutlineColor, true },
 			{ "accent.color", &Settings::Accent, true },
 			{ "clock.font", &Settings::ClockFont, false },
 			{ "clock.dateformat", &Settings::ClockDateFormat, false },

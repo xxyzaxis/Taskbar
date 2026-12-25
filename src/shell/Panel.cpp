@@ -291,6 +291,7 @@ namespace app
 	{
 		auto color = ParseColor(_shell->Values.StartColor, 255);
 		_root.Background(wuxm::SolidColorBrush(color));
+		_root.Margin(wux::ThicknessHelper::FromUniformLength(_shell->Values.OutlineStart ? _shell->Values.OutlineSize - 1 : 0));
 		_root.RequestedTheme(IsDarkColor(_shell->Values.StartColor) ? wux::ElementTheme::Dark : wux::ElementTheme::Light);
 
 		auto accent = AccentColor(_shell->Values);
@@ -373,6 +374,13 @@ namespace app
 			_Slider(L"Opacity", &Settings::StartOpacity, 0, 100, 5, L"%");
 			_Toggle(L"Blur behind", &Settings::StartBlur);
 			_Toggle(L"Remove borders and outlines", &Settings::StartHideBorders);
+			_Section(L"Outline");
+			_Toggle(L"Outline the Start menu", &Settings::OutlineStart, true);
+			_Toggle(L"Outline menus and dropdowns", &Settings::OutlineMenus, true);
+			bool isOutlined = values.OutlineStart || values.OutlineMenus;
+			_Color(L"Outline color", &Settings::OutlineColor, { L"", L"#4CC2FF", L"#6CCB5F", L"#FF99A4", L"#C38BFF" });
+			_Slider(L"Outline strength", &Settings::OutlineStrength, 5, 100, 1, L"%", isOutlined);
+			_Slider(L"Outline thickness", &Settings::OutlineSize, 1, 3, 1, L" px", isOutlined);
 			_Section(L"Color");
 			_Color(L"Accent", &Settings::Accent, { L"", L"#FFFFFF", L"#4CC2FF", L"#6CCB5F", L"#FF99A4" });
 			_Choice(L"Light or dark mode", &Settings::StartTheme, { { 0, L"Match background" }, { 3, L"Dark" }, { 2, L"Light" }, { 1, L"Follow Windows" } });
@@ -388,6 +396,15 @@ namespace app
 			_Toggle(L"Running app indicators", &Settings::TaskbarIndicators);
 			_Choice(L"Search", &Settings::TaskbarSearch, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Icon" }, { 3, L"Icon and label" }, { 2, L"Search box" } });
 			_Choice(L"Task view", &Settings::TaskbarTaskView, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Shown" } });
+			_Section(L"Spacing");
+			_Slider(L"Move icons left or right", &Settings::TaskbarShift, -900, 900, 2, L" px");
+			_Slider(L"Distance from left edge", &Settings::TaskbarEdgeLeft, 0, 600, 2, L" px");
+			_Slider(L"Distance from right edge", &Settings::TaskbarEdgeRight, 0, 600, 2, L" px");
+			_Action(L"Reset spacing", L"Back to the edges and centered icons", [this]
+			{
+				_Update([](Settings& next) { next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = 0; });
+				Show(_page);
+			});
 			_Section(L"Behavior");
 			_Choice(L"Alignment", &Settings::TaskbarAlign, { { -1, L"Windows setting" }, { 0, L"Left" }, { 1, L"Center" } });
 			_Choice(L"Hide automatically", &Settings::TaskbarAutoHide, { { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } });
@@ -456,8 +473,10 @@ namespace app
 			_Slider(L"Letter spacing", &Settings::ClockSpacing, -50, 200, 5, L"");
 			_Section(L"Position");
 			_Choice(L"Clock position", &Settings::ClockPosition, { { 0, L"Beside tray icons" }, { 1, L"Beside app icons" } }, true, true);
+			_Choice(L"Center on screen", &Settings::ClockAnchor, { { 0, L"Icons and clock together" }, { 1, L"Icons only" }, { 2, L"Clock only" } }, values.ClockPosition);
+			_Choice(L"Side of the icons", &Settings::ClockSide, { { 0, L"Right" }, { 1, L"Left" } }, values.ClockPosition);
 			_Toggle(L"Notification bell beside clock", &Settings::ClockBell, false, values.ClockPosition);
-			_Slider(L"Distance from icons", &Settings::ClockOffsetX, -4, 24, 1, L" px");
+			_Slider(L"Distance from icons", &Settings::ClockOffsetX, -4, 200, 1, L" px");
 			_Slider(L"Vertical position", &Settings::ClockOffsetY, -8, 8, 1, L" px");
 			_Slider(L"Space between time and date", &Settings::ClockLineGap, -4, 6, 1, L" px");
 			_Choice(L"Text alignment", &Settings::ClockAlign, { { 0, L"Left" }, { 1, L"Center" }, { 2, L"Right" } });
@@ -749,7 +768,7 @@ namespace app
 			wuxs::Ellipse dot;
 			dot.Width(18);
 			dot.Height(18);
-			dot.Fill(wuxm::SolidColorBrush(code.empty() ? wu::ViewManagement::UISettings().GetColorValue(wu::ViewManagement::UIColorType::Accent) : ParseColor(code, 255)));
+			dot.Fill(wuxm::SolidColorBrush(code.empty() && member == &Settings::OutlineColor ? _Ink(255).Color() : code.empty() ? wu::ViewManagement::UISettings().GetColorValue(wu::ViewManagement::UIColorType::Accent) : ParseColor(code, 255)));
 			dot.Stroke(_Ink(code == current ? 255 : 60));
 			dot.StrokeThickness(code == current ? 2 : 1);
 
@@ -759,7 +778,7 @@ namespace app
 			button.Padding({});
 			button.Content(dot);
 			FlattenButton(button, _Ink(255).Color());
-			auto name = code.empty() ? std::wstring(L"Windows accent") : code;
+			auto name = code.empty() ? std::wstring(member == &Settings::OutlineColor ? L"Automatic" : L"Windows accent") : code;
 			wux::Automation::AutomationProperties::SetName(button, winrt::hstring(name));
 			wuxc::ToolTipService::SetToolTip(button, winrt::box_value(winrt::hstring(name)));
 			button.Click(Guard([=](auto&&, auto&&) { choose(code); }));

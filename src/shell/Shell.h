@@ -26,6 +26,7 @@ namespace app
 		TaskbarIndicator,
 		TaskbarItem,
 		TaskbarStrip,
+		TaskbarTray,
 		SearchBody,
 		StartBody,
 		StartPlace,
@@ -38,6 +39,7 @@ namespace app
 		Divider,
 		FieldBorder,
 		Menu,
+		Dropdown,
 		Tile,
 		Section,
 		PowerButton,
@@ -100,11 +102,13 @@ namespace app
 		void Dump(const wux::DependencyObject& root, const std::wstring& label);
 		void PlayOpen();
 		bool IsTracked(Role role) const;
+		bool IsArranged() const;
 		void Defer(std::function<void()> action);
 		void Forget(IUnknown* registry, InstanceHandle handle);
 		wux::UIElement FindIcon(const wux::FrameworkElement& element, Role role) const;
 		bool IsMotion(int Settings::* toggle) const;
 		wuxm::Brush StartBrush() const;
+		wuxm::Brush OutlineBrush() const;
 		std::wstring FormatDate() const;
 
 	private:
@@ -124,6 +128,7 @@ namespace app
 
 		HWND _window = nullptr;
 		std::vector<std::function<void()>> _deferred;
+		std::wstring _arrangement;
 		bool _is_applying = false;
 		bool _is_save_pending = false;
 		bool _is_window_watched = false;
