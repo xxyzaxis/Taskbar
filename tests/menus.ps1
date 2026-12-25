@@ -10,8 +10,9 @@ Click ($left + 80) ($top + 183) -Right; Start-Sleep 1; [void](Shot 'context'); M
 Check 'right-click menu item works' ((Row (Shot 'pinned-after')) -ne $before)
 Key 0x1B; Key 0x1B; Start-Sleep 1; Key 0x5B; Start-Sleep 2; Click $power[0] $power[1]; Start-Sleep 1; [void](Shot 'power')
 if ($wide) {
-	Move-To 1300 878; Start-Sleep 1; Click 1300 880; Start-Sleep 5
-	Check 'power menu item works' (Get-Process LogonUI -EA SilentlyContinue) 'Lock opened the lock screen'
+	Move-To 1300 876; Start-Sleep 1; Click 1300 880; $isLocked = $false; $until = (Get-Date).AddSeconds(8)
+	while (-not $isLocked -and (Get-Date) -lt $until) { $isLocked = [bool](Get-Process LogonUI, LockApp -EA SilentlyContinue); Start-Sleep -Milliseconds 40 }
+	Check 'power menu item works' $isLocked 'Lock opened the lock screen'
 } else {
 	Move-To 1200 905; Start-Sleep 1; Click 1200 911; Start-Sleep 3; $image = Shot 'power-clicked'; $ink = 0; $base = $image.GetPixel(1050, 808)
 	foreach ($x in 0..100) { foreach ($y in 0..16) { if ([math]::Abs($image.GetPixel(1050 + $x * 2, 815 + $y * 2).R - $base.R) -gt 60) { $ink++ } } }
