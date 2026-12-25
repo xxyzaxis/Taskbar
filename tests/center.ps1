@@ -10,8 +10,11 @@ function Layout($tag) {
 		if ($line.Matches[0].Value -eq $last) { break }
 		$last = $line.Matches[0].Value
 	}
-	$n = $line.Matches[0].Groups[1..5] | % { [int]$_.Value }; [void](Shot $tag)
+	$n = $line.Matches[0].Groups[1..5] | % { [int]$_.Value }; $image = Shot $tag
 	$script:Icons = $n[0], $n[1]; $script:Clock = $n[2], $n[3]; $script:Middle = $n[4] / 2; Write-Host "$tag icons $($n[0])-$($n[1]) clock $($n[2])-$($n[3]) screen $($n[4])"
+	$scale = $image.Width / $n[4]; $top = $image.Height - [int](48 * $scale); $ink = 0
+	for ($x = [int]($n[2] * $scale); $x -lt [int]($n[3] * $scale); $x++) { for ($y = $top + 6; $y -lt $image.Height - 6; $y++) { $c = $image.GetPixel($x, $y); if ($c.R -gt 235 -and $c.G -gt 235 -and $c.B -gt 235) { $ink++ } } }
+	Check "clock visible in $tag" ($ink -gt 100) $ink
 }
 function Near($name, $value, $wanted) { Check $name ([math]::Abs($value - $wanted) -le 2) "$value, expected $wanted" }
 function Group-Center { if ($Clock[0] -gt $Icons[0]) { ($Icons[0] + 10 + $Clock[1]) / 2 } else { ($Clock[0] + $Icons[1] - 10) / 2 } }
