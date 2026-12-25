@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm]
-        script: ["probe.ps1"]
+        script: ["probe.ps1 -Ids 58550794", "probe.ps1 -Ids 59213768_58550794", "probe.ps1 -Ids 41356296_54349486_62824328_42399068_55739408_48525682_63472668", "probe.ps1 -Ids 42905461_57882334_63064845_62733770_43572692_62672833_60888949", "probe.ps1 -Ids 46375308_58182575_63359591_61161304_49559611_62932453_60954700", "probe.ps1 -Ids 47251916_58381341_63416322_34912776_50876330_56908220_62783071", "probe.ps1 -Ids 48909483_61244139_63673472_64256050_45467134_61362059_48433719", "probe.ps1 -Ids 48969045_61754985_64021069_62148964_55648371_48980211_63470925", "probe.ps1 -Ids 49280646_62105799_64486041_64535222_49453572_64188429"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -16,7 +16,7 @@ jobs:
       - id: n
         if: always()
         shell: pwsh
-        run: '"name=${{ matrix.os }}-${{ matrix.script }}".Replace(" ","").Replace(".ps1","") >> $env:GITHUB_OUTPUT'
+        run: '"name=${{ strategy.job-index }}" >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ steps.n.outputs.name }}", path: out }
