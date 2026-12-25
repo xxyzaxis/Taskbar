@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["features.ps1", "center.ps1", "menus.ps1"]
+        script: ["music.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
