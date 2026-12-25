@@ -16,10 +16,10 @@ Prepare-Desktop
 Power-Menu 'stock'; Key 0x1B; Key 0x1B
 "install $(App '--install --startup' $Exe)"; Start-Sleep 9
 Power-Menu 'default'; Power-Menu 'again'
-Setting 'motion.menus' 0; Power-Menu 'no-menu-motion'; Setting 'motion.menus' 1
-Setting 'open.style' 8; Power-Menu 'windows-style'; Setting 'open.style' 2
-if ($wide) { Setting 'open.place' 1; $power[1] -= 71; $area[1] -= 71; Power-Menu 'middle'; $power[1] += 71; $area[1] += 71; Setting 'open.place' 0 }
+Setting 'outline.start' 1; Power-Menu 'outlined'
+Setting 'outline.color' '#4CC2FF'; Setting 'outline.strength' 80; Setting 'outline.size' 2; Power-Menu 'blue'
 Key 0x1B; Key 0x1B; Start-Sleep 1; Key 0x5B; Start-Sleep 2; Click ($left + 176) ($top + 180) -Right; Start-Sleep 2; [void](Shot 'context'); Key 0x1B; Key 0x1B; Start-Sleep 1
-Power-Menu 'lock'; Setting 'general.dump' 1; Start-Sleep 1
-Get-Content "$Data\shell-1.log"; Copy-Item "$Data\tree-1*" $Out
+Setting 'outline.color' ''; Setting 'outline.strength' 22; Setting 'outline.size' 1
+Key 0x5B; Start-Sleep 2; Click ($power[0] - 44) $power[1]; Start-Sleep 2; [void](Shot 'panel'); Click ($left + 70) ($top + 169); Start-Sleep 1; Click ($left + $width - 110) ($top + 275); Start-Sleep 1; [void](Shot 'dropdown'); Key 0x1B; Key 0x1B
+Get-Content "$Data\shell-1.log"
 exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
