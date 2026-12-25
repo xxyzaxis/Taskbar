@@ -1,5 +1,6 @@
 #include "Shell.h"
 #include "Panel.h"
+#include "Media.h"
 
 namespace app
 {
@@ -251,6 +252,23 @@ namespace app
 				std::lock_guard guard(windows_lock);
 				std::erase(windows, window);
 				SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+			}
+			else if (message == WM_APP + 5)
+			{
+				if (shell->_media)
+					shell->_media->Refresh();
+			}
+			else if (message == WM_APP + 6)
+				shell->_CenterClocks();
+			else if (message == WM_TIMER && first == 11)
+			{
+				if (shell->_media)
+					shell->_media->CommitSeek();
+			}
+			else if (message == WM_TIMER && first == 10)
+			{
+				if (shell->_media)
+					shell->_media->Tick();
 			}
 			else if (message == WM_APP + 4)
 			{
@@ -916,11 +934,13 @@ namespace app
 
 		case Role::TaskbarStrip:
 			_Listen(element);
+			_AttachMedia();
 			if (!Values.DockEffect || !Values.Enabled)
 				_Magnify(element, -1);
 			break;
 
 		case Role::TaskbarTray:
+			_AttachMedia();
 			choose(Values.TaskbarEdgeRight > 0, wux::FrameworkElement::MarginProperty(), [&] { return winrt::box_value(wux::Thickness{ 0, 0, double(Values.TaskbarEdgeRight), 0 }); });
 			_Recheck();
 			break;
@@ -1076,7 +1096,7 @@ namespace app
 
 	bool Shell::IsArranged() const
 	{
-		return Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft;
+		return Values.MediaWidget || Values.ClockPosition || Values.TaskbarShift || Values.TaskbarEdgeLeft;
 	}
 
 	void Shell::_Listen(const wux::FrameworkElement& strip)
@@ -1091,10 +1111,13 @@ namespace app
 				return;
 		_listening.push_back(winrt::make_weak(root));
 
+		_AttachMedia();
 		auto zone = [](const wf::IInspectable& source)
 		{
 			for (auto node = source.try_as<wux::DependencyObject>(); node; node = wuxm::VisualTreeHelper::GetParent(node))
 			{
+				if (auto element = node.try_as<wux::FrameworkElement>(); element && element.Name() == L"StyleMedia")
+					return 1;
 				std::wstring_view name = winrt::get_class_name(node);
 				if (name.starts_with(L"SystemTray.") && name != L"SystemTray.SystemTrayFrame")
 					return 1;
@@ -1188,6 +1211,30 @@ namespace app
 		_is_magnified = isNear;
 		if (isNear)
 			SetTimer(_window, 8, 120, nullptr);
+	}
+
+	void Shell::_AttachMedia()
+	{
+		if (CurrentHost() != Host::Explorer || (!_media && !Values.MediaWidget))
+			return;
+		if (!_media)
+			_media = new Media(this, _window);
+
+		auto items = _tracked;
+		for (const auto& item : items)
+		{
+			auto strip = item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr;
+			auto frame = strip ? FindParent(strip, L"Taskbar.TaskbarFrame").try_as<wux::FrameworkElement>() : nullptr;
+			auto parent = frame ? wuxm::VisualTreeHelper::GetParent(frame) : nullptr;
+			auto root = parent ? parent.try_as<wuxc::Grid>() : nullptr;
+			if (!root)
+				continue;
+
+			for (const auto& other : items)
+				if (auto tray = other.Kind == Role::TaskbarTray ? other.Element.get() : nullptr; tray && FindTop(tray) == FindTop(strip))
+					_media->Attach(root, frame, strip, tray);
+		}
+		_media->Apply();
 	}
 
 	void Shell::_Recheck()
@@ -1308,7 +1355,11 @@ namespace app
 			_Recheck();
 		}
 		if (!isBeside)
+		{
+			if (_media)
+				_media->Place(first, last, -1, -1);
 			return;
+		}
 
 		if (std::abs(button.Margin().Right + width) > .5)
 		{
@@ -1323,6 +1374,8 @@ namespace app
 		double target = (Values.ClockSide ? first - gap - content : last + gap) - inset;
 		double next = std::round(target - origin);
 		_arrangement = L"icons " + std::to_wstring(int(first)) + L" " + std::to_wstring(int(last)) + L" clock " + std::to_wstring(int(origin + shown + inset)) + L" " + std::to_wstring(int(origin + shown + inset + content)) + L" screen " + std::to_wstring(int(space));
+		if (_media)
+			_media->Place(first, last, origin + next + inset, origin + next + inset + content);
 		if (current && std::abs(next - shift) < .5)
 			return;
 

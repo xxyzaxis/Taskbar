@@ -532,6 +532,14 @@ namespace app
 			std::vector<std::pair<int, std::wstring>> scrolls{ { 0, L"Nothing" }, { 1, L"Change volume" }, { 2, L"Switch virtual desktop" }, { 3, L"Switch window" } };
 			std::vector<std::pair<int, std::wstring>> actions{ { 0, L"Nothing" }, { 1, L"Show desktop" }, { 2, L"Task Manager" }, { 3, L"Mute" }, { 4, L"Play or pause" }, { 5, L"Next track" }, { 6, L"Previous track" }, { 7, L"Task view" }, { 8, L"Screenshot" }, { 9, L"File Explorer" }, { 10, L"Windows settings" }, { 11, L"Lock" }, { 12, L"Quick settings" }, { 13, L"Clipboard history" }, { 14, L"Power user menu" } };
 
+			_Section(L"Music widget");
+			_Toggle(L"Show music widget", &Settings::MediaWidget, true);
+			bool isMedia = values.MediaWidget;
+			_Choice(L"Widget position", &Settings::MediaPlace, { { 0, L"Left edge" }, { 1, L"Beside tray" }, { 2, L"Beside app icons" } }, isMedia);
+			_Slider(L"Widget width", &Settings::MediaWidth, 60, 500, 10, L" px", isMedia);
+			_Toggle(L"Album art", &Settings::MediaArt, false, isMedia);
+			_Toggle(L"Playback buttons", &Settings::MediaButtons, false, isMedia);
+			_Toggle(L"Hide while paused", &Settings::MediaHidePaused, false, isMedia);
 			_Section(L"Scroll on the taskbar");
 			_Choice(L"Over empty space", &Settings::ScrollEmpty, scrolls, true, true);
 			_Choice(L"Over tray and clock", &Settings::ScrollTray, scrolls, true, true);

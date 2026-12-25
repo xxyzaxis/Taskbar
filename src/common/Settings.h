@@ -37,6 +37,12 @@ namespace app
 		int TaskbarTaskView = -1;
 		int TaskbarAlign = -1;
 		int TaskbarAutoHide = -1;
+		int MediaWidget = 0;
+		int MediaPlace = 0;
+		int MediaWidth = 260;
+		int MediaArt = 1;
+		int MediaButtons = 1;
+		int MediaHidePaused = 0;
 		int ScrollEmpty = 0;
 		int ScrollTray = 0;
 		int ScrollIcons = 0;
@@ -148,6 +154,12 @@ namespace app
 			{ "taskbar.taskview", &Settings::TaskbarTaskView, -1, 1 },
 			{ "taskbar.align", &Settings::TaskbarAlign, -1, 1 },
 			{ "taskbar.autohide", &Settings::TaskbarAutoHide, -1, 1 },
+			{ "media.enabled", &Settings::MediaWidget, 0, 1 },
+			{ "media.place", &Settings::MediaPlace, 0, 2 },
+			{ "media.width", &Settings::MediaWidth, 60, 500 },
+			{ "media.art", &Settings::MediaArt, 0, 1 },
+			{ "media.buttons", &Settings::MediaButtons, 0, 1 },
+			{ "media.hidepaused", &Settings::MediaHidePaused, 0, 1 },
 			{ "scroll.empty", &Settings::ScrollEmpty, 0, 3 },
 			{ "scroll.tray", &Settings::ScrollTray, 0, 3 },
 			{ "scroll.icons", &Settings::ScrollIcons, 0, 3 },

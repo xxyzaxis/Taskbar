@@ -81,6 +81,7 @@ namespace app
 	}
 
 	class Panel;
+	class Media;
 
 	class Shell
 	{
@@ -121,6 +122,7 @@ namespace app
 		void _Listen(const wux::FrameworkElement& strip);
 		void _Magnify(const wux::FrameworkElement& strip, double x);
 		void _Recheck();
+		void _AttachMedia();
 		void _CenterClock(const wux::FrameworkElement& time);
 		void _PlaceClock(const wux::FrameworkElement& time);
 		void _PlaceSearchIcon(const wux::FrameworkElement& label);
@@ -150,6 +152,7 @@ namespace app
 		std::map<std::pair<void*, void*>, Override> _overrides;
 		std::vector<Tracked> _tracked;
 		Panel* _panel = nullptr;
+		Media* _media = nullptr;
 	};
 
 	namespace motion
