@@ -1,6 +1,8 @@
 . ./tests/Common.ps1
 function Clock-Now { foreach ($try in 1..8) { $now = Blocks; if ($now.clock) { return $now }; Write-Host "ROW no clock in: $($now.Raw)"; Start-Sleep 1 }; $now }
 Prepare-Desktop
+Add-Type -Name Paper -Namespace Wall -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);'
+$dark = New-Object Drawing.Bitmap 64, 64; $draw = [Drawing.Graphics]::FromImage($dark); $draw.Clear([Drawing.Color]::FromArgb(20, 40, 80)); $draw.Dispose(); $dark.Save("$Out\dark.bmp", [Drawing.Imaging.ImageFormat]::Bmp); [void][Wall.Paper]::SystemParametersInfo(20, 0, (Resolve-Path "$Out\dark.bmp").Path, 3)
 "install $(App '--install' $Exe)"; Start-Sleep 8; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Click 1000 500
 Setting 'native.seconds' 1; Setting 'clock.timesize' 18; Setting 'clock.datesize' 14; Setting 'clock.align' 1; Setting 'clock.dateformat' 'ddd, d MMM yyyy'
 if ($env:LOOSE) { Setting 'layout.clock' 2; Setting 'layout.clockx' 300 } else { Setting 'clock.position' 1 }

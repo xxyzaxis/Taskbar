@@ -126,7 +126,6 @@ namespace app
 		void _Recheck();
 		void _Verify();
 		void _Settle();
-		bool _is_stale = false;
 		void _FitPlate(const wux::FrameworkElement& button, double left, double width, bool isFitted);
 		struct Doubt
 		{

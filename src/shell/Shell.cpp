@@ -1375,14 +1375,13 @@ namespace app
 			Set(plate, wux::FrameworkElement::HorizontalAlignmentProperty(), winrt::box_value(wux::HorizontalAlignment::Left));
 			Set(plate, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ start, margin.Top, 0, margin.Bottom }));
 			Set(plate, wux::FrameworkElement::WidthProperty(), Box(full));
-			_is_stale = true;
 			_Recheck();
 		}
 	}
 
 	void Shell::_Settle()
 	{
-		if (!std::exchange(_is_stale, false))
+		if (!Values.Enabled || !(Values.ClockPosition || Values.ClockHold))
 			return;
 
 		auto items = _tracked;
@@ -1394,6 +1393,7 @@ namespace app
 			for (wux::DependencyObject node = time; node; node = wuxm::VisualTreeHelper::GetParent(node))
 				if (auto part = node.try_as<wux::UIElement>())
 				{
+					wux::Hosting::ElementCompositionPreview::GetElementVisual(part);
 					part.InvalidateMeasure();
 					part.InvalidateArrange();
 				}
@@ -1676,6 +1676,12 @@ namespace app
 				children.push_back(item);
 
 		double width = button ? button.ActualWidth() : 0;
+		wux::FrameworkElement body{ nullptr };
+		for (wux::DependencyObject node = time; node && node != button; node = wuxm::VisualTreeHelper::GetParent(node))
+			if (auto part = node.try_as<wuxc::ContentPresenter>(); part && part.Name() == L"ContentPresenter")
+				body = part;
+		if (isBeside && body && body.DesiredSize().Width >= 1)
+			width = body.DesiredSize().Width;
 		double space = root.as<wux::FrameworkElement>().ActualWidth();
 		if (!Values.Enabled || !IsArranged() || root.as<wux::FrameworkElement>().ActualHeight() > space)
 		{
@@ -2014,7 +2020,6 @@ namespace app
 			if (std::abs(button.Margin().Right + width) > .5)
 			{
 				Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
-				_is_stale = true;
 				_Recheck();
 			}
 			clock_left = isLoose ? clock_goal : Values.ClockSide ? first - gap - content : last + gap;
@@ -2386,6 +2391,19 @@ namespace app
 					if (auto widget = child.try_as<wux::FrameworkElement>(); widget && widget.Name() == L"StyleMedia" && widget.Visibility() == wux::Visibility::Visible)
 						text += L" media " + std::to_wstring(int(place(widget))) + L" " + std::to_wstring(int(place(widget) + widget.ActualWidth()));
 			Log(text);
+			for (const auto& other : _tracked)
+				if (auto time = other.Kind == Role::ClockTime ? other.Element.get() : nullptr; time && FindTop(time) == top)
+				{
+					std::wstring line = L"clock holders";
+					for (wux::DependencyObject node = time; node; node = wuxm::VisualTreeHelper::GetParent(node))
+						if (auto part = node.try_as<wux::FrameworkElement>())
+						{
+							auto area = wuxc::Primitives::LayoutInformation::GetLayoutSlot(part);
+							auto margin = part.Margin();
+							line += L" | " + std::wstring(winrt::get_class_name(part)) + L"#" + std::wstring(part.Name()) + L" slot " + std::to_wstring(area.Width) + L" wants " + std::to_wstring(part.DesiredSize().Width) + L" actual " + std::to_wstring(part.ActualWidth()) + L" margin " + std::to_wstring(margin.Left) + L"," + std::to_wstring(margin.Right) + L" at " + std::to_wstring(int(place(part))) + (part.Clip() ? L" clip" : L"") + L" op " + std::to_wstring(part.Opacity());
+						}
+					Log(line);
+				}
 		}
 		Log(L"tracked " + std::to_wstring(_tracked.size()) + L" overrides " + std::to_wstring(_overrides.size()));
 
