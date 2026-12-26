@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["editing.ps1", "editing-inside.ps1"]
+        script: ["editing.ps1", "editing-inside.ps1", "arrange.ps1", "arrange-inside.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true
