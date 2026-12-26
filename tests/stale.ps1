@@ -6,18 +6,13 @@ $timer.Add_Tick({ try { $want = [int][IO.File]::ReadAllText("$folder\want.txt") 
 $timer.Start(); [Windows.Forms.Application]::Run()
 '@
 Set-Content "$Out\crowd-windows.ps1" $script; [IO.File]::WriteAllText("$Out\want.txt", '0')
-$by = [Windows.Automation.AutomationElement]; $tray = $by::FromHandle([Native]::FindWindow('Shell_TrayWnd', $null))
-function Rects {
-	$tray = $by::FromHandle([Native]::FindWindow('Shell_TrayWnd', $null)); $apps = @(); $clock = $null
-	foreach ($item in $tray.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { $now = $item.Current; $area = $now.BoundingRectangle; if ($area.Width -le 0 -or [double]::IsInfinity($area.X)) { continue }; if ($env:TELL) { Write-Host "UIA $($now.ClassName) | $($now.AutomationId) | $($now.Name) | $($area.Left) $($area.Width)" }; if ($now.ClassName -match 'TaskListButton' -or $now.AutomationId -match '^StartButton$|^Appid') { $apps += ,@($area.Left, $area.Right) }; if ($now.Name -match '^Clock|\d{1,2}:\d\d' -and $area.Width -lt 300 -and $area.Height -gt 0 -and -not $clock) { $clock = $area } }
-	@{ First = ($apps | % { $_[0] } | Measure-Object -Minimum).Minimum; Last = ($apps | % { $_[1] } | Measure-Object -Maximum).Maximum; Count = $apps.Count; Clock = $(if ($clock) { $clock.Left }); Wide = $(if ($clock) { $clock.Width }) }
-}
+function Rects { $script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 100; $line = (Get-Content "$Data\shell-0.log" | Select-String 'actual icons' | Select-Object -Last 1).Line; $found = @{ Line = $line; First = 0; Last = 0; Clock = 0 }; if ($line -match 'icons (-?\d+) (-?\d+)') { $found.First = [int]$Matches[1]; $found.Last = [int]$Matches[2] }; if ($line -match 'clock (-?\d+) (-?\d+)') { $found.Clock = [int]$Matches[1] }; $found }
 function Want($count) { foreach ($try in 1..30) { try { Want $count; break } catch { Start-Sleep -Milliseconds 15 } } }
 Prepare-Desktop
 "install $(App '--install' $Exe)"; Start-Sleep 8; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Click 1000 500
 $info = New-Object Diagnostics.ProcessStartInfo 'pwsh'; $info.CreateNoWindow = $true; $info.UseShellExecute = $false; foreach ($part in '-NoProfile', '-File', "$Out\crowd-windows.ps1", "$Out") { $info.ArgumentList.Add($part) }; $maker = [Diagnostics.Process]::Start($info); Start-Sleep 3
 Setting 'clock.position' 1; Setting 'native.combine' 2; Setting 'native.seconds' 1; Start-Sleep 3
-$env:TELL = '1'; $rest = Rects; $env:TELL = ''; $gap = $rest.Clock - $rest.Last; Write-Host "ROW start $($rest.First)-$($rest.Last) clock $($rest.Clock) wide $($rest.Wide) gap $gap count $($rest.Count)"
+$rest = Rects; $gap = $rest.Clock - $rest.Last; Write-Host "ROW start $($rest.First)-$($rest.Last) clock $($rest.Clock) gap $gap $($rest.Line)"
 $random = New-Object Random 7; $bad = @()
 foreach ($round in 1..26) {
 	$count = $random.Next(0, 9); foreach ($quick in 1..$random.Next(1, 4)) { Want ($random.Next(0, 9)); Start-Sleep -Milliseconds $random.Next(40, 500) }
