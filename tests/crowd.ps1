@@ -15,7 +15,7 @@ function Crowd($name, $steps) {
 	Windows 0; $calm = Blocks; $worst = Clashes $calm; $log = @()
 	foreach ($count in $steps) { Windows $count; $now = Blocks; $clash = Clashes $now; if ($clash) { Start-Sleep 1; $now = Blocks; $clash = Clashes $now }; if ($clash) { $log += "$count windows: $clash" }; if ($count -eq 5) { [void](Shot "$name-5") } }
 	[void](Shot "$name-full"); if ($log) { Write-Host $now.Raw }; Check "$name never overlaps" (-not $log -and -not $worst) "$worst $($log -join '; ')"
-	Windows 0; Start-Sleep 1; $back = Blocks; $moved = foreach ($key in 'clock', 'media', 'monitor', 'start') { if ($calm[$key] -and $back[$key]) { [math]::Abs($calm[$key][0] - $back[$key][0]) } }; Check "$name returns" (($moved | Measure-Object -Maximum).Maximum -le 24 -or [math]::Abs($calm.apps[1] - $back.apps[1]) -gt 8) "$($moved -join ' ') apps $($calm.apps[1]) then $($back.apps[1])"
+	Windows 0; Start-Sleep 1; $back = Blocks; $moved = foreach ($key in 'clock', 'media', 'monitor', 'start') { if ($calm[$key] -and $back[$key]) { [math]::Abs($calm[$key][0] - $back[$key][0]) } }; if (($moved | Measure-Object -Maximum).Maximum -gt 24) { Write-Host "ROW $name before $($calm.Raw)"; Write-Host "ROW $name after $($back.Raw)"; Start-Sleep 2; Write-Host "ROW $name later $((Blocks).Raw)" }; Check "$name returns" (($moved | Measure-Object -Maximum).Maximum -le 24 -or [math]::Abs($calm.apps[1] - $back.apps[1]) -gt 8) "$($moved -join ' ') apps $($calm.apps[1]) then $($back.apps[1])"
 }
 Setting 'native.combine' 2; Start-Sleep 3
 Setting 'layout.clock' 2; Setting 'layout.clockx' 330; Crowd 'clock' (1, 2, 3, 5, 8, 12)
