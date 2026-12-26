@@ -35,12 +35,12 @@ Click ($x - 4 + 130 + 100) 992; Start-Sleep 2; $at = if ((Title) -match 'at(\d+)
 Key 0x1B; Start-Sleep 1
 Setting 'media.place' 0; Start-Sleep 2; [void](Shot 'left'); Setting 'media.place' 2; Setting 'clock.position' 1; Start-Sleep 2; [void](Shot 'beside'); Setting 'clock.position' 0
 Setting 'media.buttons' 0; Setting 'media.width' 160; Start-Sleep 1; [void](Shot 'small'); Setting 'media.buttons' 1; Setting 'media.width' 260
-Get-Process explorer | Stop-Process -Force; Start-Sleep 12; Key 0x1B; Start-Sleep 1; [void](Shot 'restarted')
-Get-Process msedge -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 3; [void](Shot 'stopped')
 Setting 'layout.clockjoin' 3; Setting 'layout.clock' 1; Setting 'layout.mediajoin' 3; Setting 'layout.mediaturn' 1; Setting 'layout.media' 1
 foreach ($align in 1, 0) { Setting 'taskbar.align' $align; Start-Sleep 3; $now = Blocks; $end = $now.apps[0] + $now.apps[1]; [void](Shot "joined-$align"); Check "music sticks after the clock, align $align" ([math]::Abs($now.clock[0] - $end - 8) -le 2 -and [math]::Abs($now.media[0] - $now.clock[0] - $now.clock[1] - 8) -le 2 -and $now.media[1] -gt 200 -and -not (Clashes $now)) $now.Raw }
 Setting 'layout.mediajoin' 4; Start-Sleep 2; $now = Blocks; Check 'music sticks to the tray' ([math]::Abs($now.media[0] + $now.media[1] + 8 - $now.tray[0]) -le 2) $now.Raw
 foreach ($name in 'clockjoin', 'clock', 'mediajoin', 'mediaturn', 'media') { Setting "layout.$name" 0 }; Setting 'taskbar.align' -1; Start-Sleep 1
+Get-Process explorer | Stop-Process -Force; Start-Sleep 12; Key 0x1B; Start-Sleep 1; [void](Shot 'restarted')
+Get-Process msedge -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 3; [void](Shot 'stopped')
 Setting 'media.enabled' 0; Start-Sleep 1; [void](Shot 'disabled')
 Stop-Process $web; Get-Content "$Data\shell-0.log" | Select-String 'failed|unavailable'
 $faults = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -EA SilentlyContinue | ? Message -match 'explorer'
