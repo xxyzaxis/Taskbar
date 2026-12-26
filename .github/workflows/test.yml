@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["hoverbox.ps1", "hoverbox-loose.ps1"]
+        script: ["ar1.ps1", "ar2.ps1", "ar3.ps1", "dk1.ps1", "dk2.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
