@@ -126,3 +126,17 @@ function Own-Crashes {
 		if (-not $isForeign) { $text }
 	}
 }
+function Open-Page($id) { $entry = Find-Element "StylePage$id"; if ($entry) { $entry.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 } else { Write-Host "missing page $id" } }
+$script:Turn = 100
+function Blocks {
+	$script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 300
+	$line = (Get-Content "$Data\shell-0.log" | Select-String 'blocks edit' | Select-Object -Last 1).Line; $found = @{ Raw = $line }
+	foreach ($hit in [regex]::Matches($line, '(start|search|taskview|widgets|apps|clock|tray|media|monitor|edit|bar) (-?\d+)(?: (-?\d+))?')) { $found[$hit.Groups[1].Value] = @([int]$hit.Groups[2].Value, [int]('0' + $hit.Groups[3].Value)) }
+	$found
+}
+function Middle($part) { $part[0] + $part[1] / 2 }
+function Clashes($now) {
+	$bars = @(foreach ($name in 'start', 'search', 'taskview', 'widgets', 'apps', 'clock', 'tray', 'media', 'monitor') { if ($now[$name] -and $now[$name][1] -gt 0) { ,@($name, $now[$name][0], ($now[$name][0] + $now[$name][1])) } }) | Sort-Object { $_[1] }
+	$found = @(); for ($i = 1; $i -lt $bars.Count; $i++) { if ($bars[$i][1] -lt $bars[$i - 1][2] - 1) { $found += "$($bars[$i - 1][0]) and $($bars[$i][0])" } }
+	foreach ($bar in $bars) { if ($bar[1] -lt -1 -or $bar[2] -gt 1921) { $found += "$($bar[0]) off screen" } }; $found -join ', '
+}

@@ -22,7 +22,7 @@ Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 7; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; Spare; Start-Sleep 1
 $first = Places; "icons $($first.Count)"; [void](Shot 'before')
 Key 0x5B; Start-Sleep 2; $wide = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'; $left, $top, $gear = if ($wide) { 543, 154, @(1260, 987) } else { 639, 294, @(1162, 985) }
-Click $gear[0] $gear[1]; Start-Sleep 1; Click ($left + 70) ($top + 95 + 185); Start-Sleep 1; $one = Shot 'gallery'; Start-Sleep -Milliseconds 600; $two = Shot 'gallery-2'; Check 'previews move' ((Differ $one $two) -gt 8) (Differ $one $two)
+Click $gear[0] $gear[1]; Start-Sleep 1; Open-Page 5; Start-Sleep 1; $one = Shot 'gallery'; Start-Sleep -Milliseconds 600; $two = Shot 'gallery-2'; Check 'previews move' ((Differ $one $two) -gt 8) (Differ $one $two)
 $pick = Find-Element 'Saturn' 'NameProperty'; if ($pick) { $pick.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; Start-Sleep 5; [void](Shot 'chosen'); Key 0x1B; Start-Sleep 6; $n = Spins 'closed-start'; Check 'moves right after closing Start' ($n -gt 60) "$n $(Setting 'general.dump' 400; Get-Content "$Data\desktop-state.txt" -TotalCount 1) $(Foreground)"
 Check 'scene starts from settings' (@(Scene).Count -eq 1); Spare; Start-Sleep 5
 $n = Spins 'saturn'; Check 'icons spin' ($n -gt 60) $n
@@ -51,8 +51,9 @@ $on = Hover 'Test control'; $x, $y, $z = $on['Test control']; Click $x $y -Right
 $a = State; Start-Sleep 1; $b = State; Check 'moves on after the menu' ((Drift $a $b) -gt 1) (Drift $a $b)
 $on = Hover 'Test notepad'; $x, $y, $z = $on['Test notepad']; [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; foreach ($s in 1..20) { Move-To ([int]($x + (1700 - $x) * $s / 20)) ([int]($y + (800 - $y) * $s / 20)); Start-Sleep -Milliseconds 30 }; Start-Sleep -Milliseconds 300; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $held = (Places)['Test notepad']; Move-To 1700 40; Start-Sleep 5; [void](Shot 'pinned'); $still = (Places)['Test notepad']; Check 'dragged app stays where it was put' ([math]::Abs($held[0] - 1662) -lt 60 -and [math]::Abs($still[0] - $held[0]) -le 2 -and [math]::Abs($still[1] - $held[1]) -le 2) "$held then $still"
-Spare; Start-Sleep 4; Click 1000 14 -Right; $until = (Get-Date).AddSeconds(6); while (-not [Look]::Menu() -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 600; [void](Shot 'menu'); $b = State; Check 'right-click on empty space opens the menu in the scene' ([Look]::Menu() -and $b.Head -match 'phase 2') $b.Head
-Start-Sleep 2; Check 'menu stays open' ([Look]::Menu()); Key 0x1B; Start-Sleep 3; Setting 'desktop.speed' 100; $n = Spins 'after-menu'; Check 'spins again after a menu' ($n -gt 40) $n
+foreach ($try in 1..4) { Spare; Start-Sleep 4; Click 1000 14 -Right; $until = (Get-Date).AddSeconds(6); while (-not [Look]::Menu() -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 600; [void](Shot 'menu'); $b = State; $open = [Look]::Menu(); Start-Sleep 2; $stays = [Look]::Menu(); if ($stays -or -not (Is-Covered)) { break } }
+Check 'right-click on empty space opens the menu in the scene' ($open -and $b.Head -match 'phase 2') $b.Head
+Check 'menu stays open' $stays; Key 0x1B; Start-Sleep 3; Setting 'desktop.speed' 100; $n = Spins 'after-menu'; Check 'spins again after a menu' ($n -gt 40) $n
 Click 1700 300; Start-Sleep -Milliseconds 80; Click 1700 300; foreach ($i in 1..8) { Click (1690 + $i) 300; Start-Sleep -Milliseconds (120 + 13 * $i) }; $n = Spins 'after-clicks'; Check 'keeps spinning after many clicks' ($n -gt 40) $n
 foreach ($pair in @(1, 'planet'), @(3, 'solar'), @(4, 'globe'), @(5, 'galaxy'), @(6, 'atom'), @(7, 'carousel'), @(8, 'helix')) { Setting 'desktop.style' $pair[0]; Start-Sleep 2; $n = Spins $pair[1]; Check "$($pair[1]) spins" ($n -gt 20) $n }
 Rename-Item "$desk\Test cmd.lnk" 'Test renamed.lnk'; Spare; Start-Sleep 5
