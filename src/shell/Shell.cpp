@@ -2103,7 +2103,8 @@ namespace app
 		}
 
 		current.X(next);
-		if (!IsMotion(&Settings::MotionTaskbar) || std::abs(next - shown) > 300 || (_arrange && _arrange->IsEditing()))
+		bool isLeaving = isLoose || (Values.ClockSide ? next < shown : next > shown);
+		if (isLeaving || !IsMotion(&Settings::MotionTaskbar) || std::abs(next - shown) > 300 || (_arrange && _arrange->IsEditing()))
 			return;
 
 		wuxm::Animation::CubicEase ease;
