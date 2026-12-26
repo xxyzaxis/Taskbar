@@ -179,6 +179,19 @@ namespace app
 			board.Tray = winrt::make_weak(tray);
 		board.Spots = spots;
 		board.Space = space;
+		std::vector<double> shape;
+		for (const auto& spot : spots)
+			if (spot.Kind == BlockStart || spot.Kind == BlockApps)
+				shape.insert(shape.end(), { spot.Left, spot.Width });
+		bool isChanged = shape.size() != board.Shape.size();
+		for (size_t index = 0; !isChanged && index < shape.size(); index++)
+			isChanged = std::abs(shape[index] - board.Shape[index]) > 2;
+		if (isChanged)
+		{
+			if (_is_editing && _held < 0 && !board.Shape.empty())
+				board.Quiet = GetTickCount64() + 550;
+			board.Shape = shape;
+		}
 		_PlaceIslands(board);
 		_PlaceHandles(board);
 	}
@@ -358,6 +371,14 @@ namespace app
 
 	void Arrange::Tick()
 	{
+		for (auto& board : _boards)
+			if (_is_editing && board.Quiet)
+			{
+				if (GetTickCount64() >= board.Quiet)
+					board.Quiet = 0;
+				_PlaceHandles(board);
+			}
+
 		if (!_is_editing)
 		{
 			KillTimer(_window, 13);
@@ -604,6 +625,7 @@ namespace app
 			_BuildCover(board);
 
 		board.Cover.Visibility(wux::Visibility::Visible);
+		double strength = _held < 0 && GetTickCount64() < board.Quiet ? 0 : 1;
 		for (int kind = 0; kind < BlockCount; kind++)
 		{
 			auto found = std::find_if(board.Spots.begin(), board.Spots.end(), [&](const Spot& spot) { return spot.Kind == kind; });
@@ -614,6 +636,8 @@ namespace app
 				continue;
 			}
 			handle.Visibility(wux::Visibility::Visible);
+			if (handle.Opacity() != strength)
+				handle.Opacity(strength);
 			double pad = kind == BlockClock || kind == BlockMonitor ? 6 : 0;
 			if (std::isnan(handle.Width()) || std::abs(handle.Width() - found->Width - 2 * pad) > .5)
 				handle.Width(found->Width + 2 * pad);

@@ -42,6 +42,8 @@ namespace app
 			wuxs::Rectangle Guide{ nullptr };
 			wuxc::StackPanel Monitor{ nullptr };
 			double Space = 0;
+			std::vector<double> Shape;
+			ULONGLONG Quiet = 0;
 		};
 
 		Board& _Board(const wux::FrameworkElement& strip, const wuxc::Grid& root);
