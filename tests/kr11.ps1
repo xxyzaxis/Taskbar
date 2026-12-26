@@ -1,4 +1,4 @@
 $env:BUILD = 'inside'
-$env:TELL = "1"
+$env:TURNS = "220"
 & ./tests/drawn.ps1
 exit $LASTEXITCODE
