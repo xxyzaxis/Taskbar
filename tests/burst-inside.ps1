@@ -1,3 +1,3 @@
 $env:BUILD = 'inside'
-& ./tests/arrange.ps1
+& ./tests/burst.ps1
 exit $LASTEXITCODE
