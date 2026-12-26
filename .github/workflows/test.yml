@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm]
-        script: ["kr1.ps1","kr2.ps1","kr3.ps1","kr4.ps1","kr5.ps1","kr6.ps1","kr7.ps1","kr8.ps1","kr9.ps1","kr10.ps1","kr11.ps1","kr12.ps1"]
+        script: ["zko1.ps1","zko2.ps1","zko3.ps1","zko4.ps1","zko5.ps1","zko6.ps1","zkj1.ps1","zkj2.ps1","zkj3.ps1","zkj4.ps1","zkj5.ps1","zkj6.ps1","zinside1.ps1","zinside2.ps1","zinside3.ps1","zinside4.ps1","zinside5.ps1","zinside6.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true
