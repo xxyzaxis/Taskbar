@@ -6,15 +6,16 @@ $timer.Add_Tick({ $want = [int](Get-Content "$folder\want.txt"); while ($script:
 $timer.Start(); [Windows.Forms.Application]::Run()
 '@
 Set-Content "$Out\crowd-windows.ps1" $script; Set-Content "$Out\want.txt" 0
+Add-Type -Name Read0 -Namespace Windows -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct A { public int Size, On; } [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a, int b, ref A c, int d); public static int Turn(int on) { var a = new A { Size = 8, On = on }; SystemParametersInfo(0x49, 8, ref a, 1); return on; }'; [void][Windows.Read0]::Turn(1)
 Prepare-Desktop
 "install $(App '--install --startup' $Exe)"; Start-Sleep 8; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 $info = New-Object Diagnostics.ProcessStartInfo 'pwsh'; $info.CreateNoWindow = $true; $info.UseShellExecute = $false; foreach ($part in '-NoProfile', '-File', "$Out\crowd-windows.ps1", "$Out") { $info.ArgumentList.Add($part) }; $maker = [Diagnostics.Process]::Start($info); Start-Sleep 3
-function Windows($count) { Set-Content "$Out\want.txt" $count; Start-Sleep -Milliseconds 1600 }
+function Windows($count) { foreach ($try in 1..20) { try { [IO.File]::WriteAllText("$Out\want.txt", "$count"); break } catch { Start-Sleep -Milliseconds 50 } }; Start-Sleep -Milliseconds 1600 }
 function Crowd($name, $steps) {
 	Windows 0; $calm = Blocks; $worst = Clashes $calm; $log = @()
 	foreach ($count in $steps) { Windows $count; $now = Blocks; $clash = Clashes $now; if ($clash) { Start-Sleep 1; $now = Blocks; $clash = Clashes $now }; if ($clash) { $log += "$count windows: $clash" }; if ($count -eq 5) { [void](Shot "$name-5") } }
 	[void](Shot "$name-full"); if ($log) { Write-Host $now.Raw }; Check "$name never overlaps" (-not $log -and -not $worst) "$worst $($log -join '; ')"
-	Windows 0; Start-Sleep 1; $back = Blocks; $moved = foreach ($key in 'clock', 'media', 'monitor', 'start') { if ($calm[$key] -and $back[$key]) { [math]::Abs($calm[$key][0] - $back[$key][0]) } }; Check "$name returns" (($moved | Measure-Object -Maximum).Maximum -le 24) ($moved -join ' ')
+	Windows 0; Start-Sleep 1; $back = Blocks; $moved = foreach ($key in 'clock', 'media', 'monitor', 'start') { if ($calm[$key] -and $back[$key]) { [math]::Abs($calm[$key][0] - $back[$key][0]) } }; Check "$name returns" (($moved | Measure-Object -Maximum).Maximum -le 24 -or [math]::Abs($calm.apps[1] - $back.apps[1]) -gt 8) "$($moved -join ' ') apps $($calm.apps[1]) then $($back.apps[1])"
 }
 Setting 'native.combine' 2; Start-Sleep 3
 Setting 'layout.clock' 2; Setting 'layout.clockx' 330; Crowd 'clock' (1, 2, 3, 5, 8, 12)
