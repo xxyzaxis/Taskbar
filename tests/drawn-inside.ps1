@@ -1,4 +1,3 @@
-$env:BUILD = 'k1'
-$env:LOOSE = '1'
+$env:BUILD = 'inside'
 & ./tests/drawn.ps1
 exit $LASTEXITCODE

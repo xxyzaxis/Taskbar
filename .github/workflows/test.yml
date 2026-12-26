@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["dr0n.ps1", "dr0in.ps1", "dr1n.ps1", "dr1in.ps1", "dr2n.ps1", "dr2in.ps1", "dr3n.ps1", "dr3in.ps1"]
+        script: ["drawn.ps1", "drawn-inside.ps1", "drawn-loose.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true

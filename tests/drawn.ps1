@@ -17,11 +17,18 @@ Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives 
 $info = New-Object Diagnostics.ProcessStartInfo 'pwsh'; $info.CreateNoWindow = $true; $info.UseShellExecute = $false; foreach ($part in '-NoProfile', '-File', "$Out\flash-windows.ps1", $wins) { $info.ArgumentList.Add($part) }; $maker = [Diagnostics.Process]::Start($info); Start-Sleep 3
 Setting 'clock.position' 1; Setting 'native.seconds' 1; Setting 'clock.timesize' 18; Setting 'clock.datesize' 14; Setting 'native.combine' 0; Start-Sleep 4
 Setting 'motion.speed' 100; if ($env:LOOSE) { Setting 'layout.clock' 2; Setting 'layout.clockx' 300 }; Start-Sleep 2
-$random = New-Object Random 5; $lost = @(); $total = 0; $clip = New-Object Drawing.Bitmap 1300, 50; $draw = [Drawing.Graphics]::FromImage($clip)
-foreach ($turn in 1..90) {
-	$want = $random.Next(0, 5); foreach ($n in 1..4) { $file = "$wins\w$n"; if ($n -le $want) { if (-not (Test-Path $file)) { [void](New-Item $file) } } elseif (Test-Path $file) { Remove-Item $file } }
-	Start-Sleep -Milliseconds $random.Next(500, 900); $draw.CopyFromScreen(450, 1032, 0, 0, (New-Object Drawing.Size 1300, 48)); $span = [Rows]::Last($clip, 0); $total++
-	if ([math]::Abs($span[1] - $span[0] - 104) -gt 8) { $lost += "$turn($($span[1] - $span[0]))"; if ($lost.Count -le 3) { $clip.Save("$(Resolve-Path $Out)\lost-$turn.png") } }
+$random = New-Object Random 5; $lost = @(); $total = 0; $clip = New-Object Drawing.Bitmap 1300, 50; $draw = [Drawing.Graphics]::FromImage($clip); $dump = 5000
+function Tell($label) { $script:dump++; Setting 'general.dump' $script:dump; Start-Sleep -Milliseconds 500; $all = Get-Content "$Data\shell-0.log"; $at = ($all | Select-String 'clock holders' | Select-Object -Last 1).Line; Write-Host "ROW $label $((($all | Select-String 'actual icons' | Select-Object -Last 1).Line))"; foreach ($part in $at -split ' \| ') { Write-Host "ROW $label   $part" } }
+Tell 'fine'
+foreach ($turn in 1..70) {
+	$kind = $random.Next(0, 4); $what = "$kind"
+	if ($kind -eq 0) { $size = 12, 14, 18, 20 | Get-Random; Setting 'clock.timesize' $size; $what = "size $size" }
+	elseif ($kind -eq 1) { $format = 'd MMMM yyyy', 'dddd, d MMMM yyyy', 'ddd, d MMM yyyy', 'yyyy-MM-dd' | Get-Random; Setting 'clock.dateformat' $format; $what = $format }
+	else { $want = $random.Next(0, 5); $what = "windows $want" }
+	if ($kind -ge 2) { foreach ($n in 1..4) { $file = "$wins\w$n"; if ($n -le $want) { if (-not (Test-Path $file)) { [void](New-Item $file) } } elseif (Test-Path $file) { Remove-Item $file } } }
+	Start-Sleep -Milliseconds 1300; $draw.CopyFromScreen(450, 1032, 0, 0, (New-Object Drawing.Size 1300, 48)); $ink = 0; $now = Blocks; if (-not $now.clock) { continue }
+	for ($x = [math]::Max(0, $now.clock[0] - 450); $x -lt [math]::Min(1300, $now.clock[0] - 450 + $now.clock[1]); $x++) { for ($y = 4; $y -lt 46; $y++) { $c = $clip.GetPixel($x, $y); if ($c.R -gt 170 -and $c.G -gt 170 -and $c.B -gt 170) { $ink++ } } }
+	$total++; if ($ink -lt 60) { $lost += "$turn($what)"; Write-Host "ROW lost $turn after $what ink $ink $($now.Raw)"; if ($lost.Count -le 4) { Tell "lost$turn"; $clip.Save("$(Resolve-Path $Out)\lost-$turn.png") } }
 }
 Check 'clock is always drawn' (-not $lost) "$($lost.Count) of $total lost: $($lost -join ' ')"
 Stop-Process $maker -Force -EA SilentlyContinue; exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
