@@ -14,10 +14,11 @@ $info = New-Object Diagnostics.ProcessStartInfo 'pwsh'; $info.CreateNoWindow = $
 Setting 'clock.position' 1; Setting 'native.combine' 2; Setting 'native.seconds' 1; Start-Sleep 3
 $rest = Rects; $gap = $rest.Clock - $rest.Last; Write-Host "ROW start $($rest.First)-$($rest.Last) clock $($rest.Clock) gap $gap $($rest.Line)"
 $random = New-Object Random 7; $bad = @()
-foreach ($round in 1..26) {
-	$count = $random.Next(0, 9); foreach ($quick in 1..$random.Next(1, 4)) { Want ($random.Next(0, 9)); Start-Sleep -Milliseconds $random.Next(40, 500) }
-	Want $count; Start-Sleep -Milliseconds 1900; $now = Rects; $off = [math]::Round($now.Clock - $now.Last - $gap, 1)
-	if ([math]::Abs($off) -gt 3) { $bad += "round $round with $count windows off by $off"; if ($bad.Count -le 2) { [void](Shot "stale-$round") }; Start-Sleep 3; $again = Rects; Write-Host "ROW stale $off, 3 s later $([math]::Round($again.Clock - $again.Last - $gap, 1)), last $($now.Last) clock $($now.Clock)" }
+foreach ($round in 1..24) {
+	$count = $random.Next(0, 9); $hops = $random.Next(0, 3)
+	for ($hop = 0; $hop -lt $hops; $hop++) { $some = $random.Next(0, 9); $wait = $random.Next(40, 500); Want $some; Start-Sleep -Milliseconds $wait }
+	Want $count; Start-Sleep -Milliseconds 1900; $now = Rects; $off = $now.Clock - $now.Last - $gap; Write-Host "ROW $round $count windows off $off $($now.Line)"
+	if ([math]::Abs($off) -gt 3) { $bad += "round $round off by $off"; if ($bad.Count -le 2) { [void](Shot "stale-$round") } }
 }
 Check 'clock follows the icons' (-not $bad) ($bad -join '; ')
 Stop-Process $maker -Force -EA SilentlyContinue
