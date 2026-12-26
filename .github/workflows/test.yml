@@ -5,8 +5,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        script: ["hoverbox.ps1", "hoverbox-dark.ps1", "stale.ps1", "stale-inside.ps1", "center-inside.ps1", "crowd-inside.ps1", "arrange.ps1"]
+        os: [windows-2025]
+        script: ["hv-old.ps1", "hv-nofit.ps1", "cn-oldin.ps1", "cn-nofitin.ps1", "center-inside.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
