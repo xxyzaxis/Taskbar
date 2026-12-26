@@ -4,7 +4,7 @@ Prepare-Desktop
 "install $(App '--install' $Exe)"; Start-Sleep 8; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Click 1000 500
 Setting 'native.seconds' 1; Setting 'clock.timesize' 18; Setting 'clock.datesize' 14; Setting 'clock.align' 1; Setting 'clock.dateformat' 'ddd, d MMM yyyy'
 if ($env:LOOSE) { Setting 'layout.clock' 2; Setting 'layout.clockx' 300 } else { Setting 'clock.position' 1 }
-Start-Sleep 3; $now = Clock-Now; $left = $now.clock[0]; $right = $left + $now.clock[1]; $from = [math]::Max($left - 40, $now.apps[0] + $now.apps[1] + 1)
+Start-Sleep 3; if ((Foreground) -match 'StartMenuExperienceHost|SearchHost') { Key 0x1B; Start-Sleep 1 }; Click 1000 500; Start-Sleep 2; $now = Clock-Now; $left = $now.clock[0]; $right = $left + $now.clock[1]; $from = [math]::Max($left - 40, $now.apps[0] + $now.apps[1] + 1)
 $still = Shot 'still'; foreach ($step in 12, 6, 3, 0) { Move-To ([int](Middle $now.clock) + $step) 1056; Start-Sleep -Milliseconds 120 }; Start-Sleep 1; $over = Shot 'hover'; $first = -1; $last = -1
 for ($x = $from; $x -lt [math]::Min(1919, $right + 80); $x++) { if ([math]::Abs($still.GetPixel($x, 1074).G - $over.GetPixel($x, 1074).G) -gt 3) { if ($first -lt 0) { $first = $x }; $last = $x } }
 Check 'hover box hugs the clock' ([math]::Abs($left - $first) -le 12 -and [math]::Abs($last - $right) -le 12) "hover $first-$last clock $left-$right"
