@@ -19,16 +19,27 @@ Setting 'clock.position' 1; Setting 'native.seconds' 1; Setting 'clock.timesize'
 Setting 'motion.speed' 100; if ($env:LOOSE) { Setting 'layout.clock' 2; Setting 'layout.clockx' 300 }; Start-Sleep 2
 $random = New-Object Random 5; $lost = @(); $total = 0; $clip = New-Object Drawing.Bitmap 1300, 50; $draw = [Drawing.Graphics]::FromImage($clip); $dump = 5000
 function Tell($label) { $script:dump++; Setting 'general.dump' $script:dump; Start-Sleep -Milliseconds 500; $all = Get-Content "$Data\shell-0.log"; $at = ($all | Select-String 'clock holders' | Select-Object -Last 1).Line; Write-Host "ROW $label $((($all | Select-String 'actual icons' | Select-Object -Last 1).Line))"; foreach ($part in $at -split ' \| ') { Write-Host "ROW $label   $part" } }
+$icons = "$env:TEMP\icons"; [void](New-Item -ItemType Directory $icons -Force)
+Set-Content "$Out\tray-icons.ps1" @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$folder = $args[0]; $script:own = @{}; $timer = New-Object Windows.Forms.Timer; $timer.Interval = 40
+$timer.Add_Tick({ foreach ($n in 1..3) { $want = Test-Path "$folder\i$n"; if (-not $script:own[$n]) { $icon = New-Object Windows.Forms.NotifyIcon; $icon.Icon = @([Drawing.SystemIcons]::Information, [Drawing.SystemIcons]::Warning, [Drawing.SystemIcons]::Error)[$n - 1]; $icon.Text = "Icon $n"; $script:own[$n] = $icon }; if ($script:own[$n].Visible -ne $want) { $script:own[$n].Visible = $want } } })
+$timer.Start(); [Windows.Forms.Application]::Run()
+'@
+$info = New-Object Diagnostics.ProcessStartInfo 'pwsh'; $info.CreateNoWindow = $true; $info.UseShellExecute = $false; foreach ($part in '-NoProfile', '-File', "$Out\tray-icons.ps1", $icons) { $info.ArgumentList.Add($part) }; $trays = [Diagnostics.Process]::Start($info)
+foreach ($n in 1..3) { [void](New-Item "$icons\i$n" -Force) }; Start-Sleep 5
+Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -EA SilentlyContinue | % { $item = Get-ItemProperty $_.PSPath; if ($item.ExecutablePath -match 'pwsh') { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord } }; Start-Sleep 2; Write-Host "ROW tray with icons $((Blocks).tray)"; Get-ChildItem $icons | Remove-Item; Start-Sleep 2; Write-Host "ROW tray without icons $((Blocks).tray)"
 Tell 'fine'
-foreach ($turn in 1..70) {
-	$kind = $random.Next(0, 4); $what = "$kind"
+foreach ($turn in 1..80) {
+	$kind = $random.Next(0, 6); $what = "$kind"
 	if ($kind -eq 0) { $size = 12, 14, 18, 20 | Get-Random; Setting 'clock.timesize' $size; $what = "size $size" }
 	elseif ($kind -eq 1) { $format = 'd MMMM yyyy', 'dddd, d MMMM yyyy', 'ddd, d MMM yyyy', 'yyyy-MM-dd' | Get-Random; Setting 'clock.dateformat' $format; $what = $format }
+	elseif ($kind -ge 4) { $mask = $random.Next(0, 8); $what = "tray $mask"; foreach ($n in 1..3) { $file = "$icons\i$n"; if ($mask -band (1 -shl ($n - 1))) { [void](New-Item $file -Force) } elseif (Test-Path $file) { Remove-Item $file } } }
 	else { $want = $random.Next(0, 5); $what = "windows $want" }
-	if ($kind -ge 2) { foreach ($n in 1..4) { $file = "$wins\w$n"; if ($n -le $want) { if (-not (Test-Path $file)) { [void](New-Item $file) } } elseif (Test-Path $file) { Remove-Item $file } } }
+	if ($kind -eq 2 -or $kind -eq 3) { foreach ($n in 1..4) { $file = "$wins\w$n"; if ($n -le $want) { if (-not (Test-Path $file)) { [void](New-Item $file) } } elseif (Test-Path $file) { Remove-Item $file } } }
 	Start-Sleep -Milliseconds 1300; $draw.CopyFromScreen(450, 1032, 0, 0, (New-Object Drawing.Size 1300, 48)); $ink = 0; $now = Blocks; if (-not $now.clock) { continue }
 	for ($x = [math]::Max(0, $now.clock[0] - 450); $x -lt [math]::Min(1300, $now.clock[0] - 450 + $now.clock[1]); $x++) { for ($y = 4; $y -lt 46; $y++) { $c = $clip.GetPixel($x, $y); if ($c.R -gt 170 -and $c.G -gt 170 -and $c.B -gt 170) { $ink++ } } }
 	$total++; if ($ink -lt 60) { $lost += "$turn($what)"; Write-Host "ROW lost $turn after $what ink $ink $($now.Raw)"; if ($lost.Count -le 4) { Tell "lost$turn"; $clip.Save("$(Resolve-Path $Out)\lost-$turn.png") } }
 }
 Check 'clock is always drawn' (-not $lost) "$($lost.Count) of $total lost: $($lost -join ' ')"
-Stop-Process $maker -Force -EA SilentlyContinue; exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
+Stop-Process $trays -Force -EA SilentlyContinue; Stop-Process $maker -Force -EA SilentlyContinue; exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
