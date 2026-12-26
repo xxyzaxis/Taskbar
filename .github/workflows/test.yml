@@ -5,8 +5,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        script: ["drawn.ps1", "drawn-inside.ps1", "drawn-loose.ps1", "hoverbox.ps1", "hoverbox-loose.ps1"]
+        os: [windows-11-arm]
+        script: ["kold1.ps1","kold2.ps1","kold3.ps1","kold4.ps1","kfit1.ps1","kfit2.ps1","kfit3.ps1","kfit4.ps1","kvis1.ps1","kvis2.ps1","kvis3.ps1","kvis4.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true
