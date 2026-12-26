@@ -8,7 +8,7 @@ $latest = ((Get-Content "$site\manifest.ini") -match '^version=')[0].Substring(8
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TaskbarStart'
 function State { ((Get-Content "$Data\update.ini" -EA SilentlyContinue) -match '^status=') -replace 'status=' }
 function Wait-State($wanted, $seconds = 25) { $until = (Get-Date).AddSeconds($seconds); while ((State) -ne $wanted -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }; State }
-function Serve { $script:Server = Start-Process python "-m http.server 8123 --bind 127.0.0.1 --directory `"$site`"" -PassThru -RedirectStandardError "$Out\server$(Get-Random).log" -WindowStyle Hidden; Start-Sleep 2 }
+function Serve { $script:Server = Start-Process python "-m http.server 8123 --bind 127.0.0.1 --directory `"$site`"" -PassThru -RedirectStandardError "$Out\server$(Get-Random).log" -WindowStyle Hidden; foreach ($try in 1..60) { try { [void](Invoke-WebRequest 'http://127.0.0.1:8123/manifest.ini' -TimeoutSec 2); break } catch { Start-Sleep -Milliseconds 500 } } }
 function Requests { Get-Content "$Out\server*.log" -EA SilentlyContinue }
 function Bump($name) { $value = [int]((((Get-Content $Ini) -match "^update.$name=")[0]) -replace '.*='); Setting "update.$name" ($value + 1) }
 Prepare-Desktop

@@ -25,8 +25,8 @@ $now = Blocks; [void](Shot 'editing'); Check 'arrange opens from settings' ($now
 Drag (Middle $now.start) 30; $now = Blocks; Close-To 'Start drags to the left edge' $now.start[0] 8 10; $rest = ($now.search[0] + $now.apps[0] + $now.apps[1]) / 2; Close-To 'the rest closes up and centers' $rest 960 5
 Drag (Middle $now.clock) 960; $now = Blocks; [void](Shot 'clock-moved'); $free = $now.clock[0]; Check 'clock drags out of the tray' ((Saved 'layout.clock') -eq 2 -and $now.clock[0] -lt $now.tray[0] - 100) $now.Raw
 Drag (Middle $now.tray) ($now.tray[1] / 2 + 210); $now = Blocks; Close-To 'tray drags' $now.tray[0] 210 45
-Drag (Middle $now.apps) 1500; $now = Blocks; [void](Shot 'apart'); Close-To 'app icons drag as a group' (Middle $now.apps) 1500 20
-Drag ($now.search[0] + 20) 520; $now = Blocks; Close-To 'search drags' $now.search[0] 500 40
+foreach ($try in 1..2) { $now = Blocks; $was = $now.apps[0]; Drag (Middle $now.apps) 1500; $now = Blocks; if ([math]::Abs($now.apps[0] - $was) -gt 60) { break }; Write-Host 'ROW apps not grabbed'; Start-Sleep 2 }; [void](Shot 'apart'); Close-To 'app icons drag as a group' (Middle $now.apps) 1500 20
+foreach ($try in 1..2) { $now = Blocks; $was = $now.search[0]; Drag ($was + 20) 520; $now = Blocks; if ([math]::Abs($now.search[0] - $was) -gt 60) { break }; Write-Host 'ROW search not grabbed'; Start-Sleep 2 }; Close-To 'search drags' $now.search[0] 500 40
 Check 'positions are saved' ((Saved 'layout.start') -eq 1 -and (Saved 'layout.apps') -eq 3 -and (Saved 'layout.tray') -gt 0) "$(Saved 'layout.start') $(Saved 'layout.apps') $(Saved 'layout.tray')"
 $held = $now.search[0]; [void](Press 'Undo'); $now = Blocks; Check 'undo works' ([math]::Abs($now.search[0] - $held) -gt 20) "$held to $($now.search[0])"
 Move-To ([int](Middle $now.start)) $bar; Click ([int](Middle $now.start)) $bar; Start-Sleep -Milliseconds 60; Click ([int](Middle $now.start)) $bar; Start-Sleep 1; Check 'double-click puts back' ((Saved 'layout.start') -eq 0) (Saved 'layout.start')
