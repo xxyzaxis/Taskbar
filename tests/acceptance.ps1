@@ -31,12 +31,14 @@ Prepare-Desktop
 $nativeMode = (Get-ItemProperty $mode).SystemUsesLightTheme
 $nativeLoad = (Get-Process explorer | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
 
-Check 'silent install' ((App '--install --startup' $Exe) -eq 0)
+Check 'silent install' ((App '--install' $Exe) -eq 0)
 Start-Sleep 5; Key 0x1B; Click 1000 500; Start-Sleep 6
 Check 'no window on start' (-not (Get-Process TaskbarStart, WindowsTerminal, OpenConsole -EA SilentlyContinue | ? MainWindowTitle -match 'TaskbarStart'))
 Check 'loaded in explorer' (Modules explorer)
 Check 'loaded in Start' (Modules StartMenuExperienceHost)
 Check 'startup entry' ((Get-ItemProperty $run).TaskbarStart -like '*TaskbarStart.exe" --background') (Get-ItemProperty $run).TaskbarStart
+Setting 'general.startup' 0; Start-Sleep 1; Check 'startup can be turned off' (-not (Get-ItemProperty $run).TaskbarStart); [void](App '--install --keep' $Exe); Start-Sleep 4; Check 'startup stays off after an update' (-not (Get-ItemProperty $run).TaskbarStart)
+Setting 'general.startupknown' 0; [void](App '--install --keep' $Exe); Start-Sleep 5; Check 'older installs get startup once' ((Get-ItemProperty $run).TaskbarStart); Setting 'general.startup' 1; Start-Sleep 1
 
 Setting 'taskbar.autohide' 1; Click 1000 500; Start-Sleep 4
 $script:Wallpaper = Shot 'wallpaper'

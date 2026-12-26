@@ -6,8 +6,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["arrange-inside.ps1"]
-        copy: [1, 2, 3, 4, 5]
+        script: ["acceptance.ps1", "arrange-inside.ps1", "crowd.ps1"]
+        copy: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
