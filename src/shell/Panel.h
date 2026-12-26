@@ -32,12 +32,13 @@ namespace app
 		void _Action(const wchar_t* label, const wchar_t* caption, std::function<void()> action);
 		void _Preview();
 		void _Gallery();
+		void _Performance();
 		void _Animate();
 		void _Update(const std::function<void(Settings&)>& change);
 		wuxm::SolidColorBrush _Ink(uint8_t alpha) const;
 
 		Shell* _shell;
-		int _page = 0;
+		int _page = 9;
 		struct Card
 		{
 			int Style = 0;

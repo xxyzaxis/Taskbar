@@ -352,29 +352,42 @@ namespace app
 
 	void Panel::Show(int page)
 	{
-		const wchar_t* names[] = { L"Start menu", L"Taskbar", L"Layout", L"Clock", L"Widgets", L"Desktop", L"Actions", L"Motion", L"General" };
+		struct Entry
+		{
+			const wchar_t* Name;
+			int Page;
+			bool IsChild;
+		};
+
+		const Entry entries[] = { { L"Quick settings", 9, false }, { L"Appearance", 0, false }, { L"Taskbar", 1, false }, { L"Layout", 2, true }, { L"Clock", 3, true }, { L"Widgets", 4, true }, { L"Mouse actions", 6, true }, { L"Animations", 7, false }, { L"Desktop", 5, false }, { L"System", 8, false } };
 		bool isChanged = page != _page;
 		_page = page;
 
 		_rail.Children().Clear();
-		for (int index = 0; index < 9; index++)
+		for (const auto& entry : entries)
 		{
+			bool isChosen = entry.Page == page;
 			wuxc::TextBlock label;
-			label.Text(names[index]);
+			label.Text(entry.Name);
 			label.FontFamily(TextFont());
-			label.FontSize(14);
-			label.FontWeight({ uint16_t(index == page ? 600 : 400) });
-			label.Foreground(_Ink(index == page ? 255 : 150));
+			label.FontSize(entry.IsChild ? 13 : 14);
+			label.FontWeight({ uint16_t(isChosen ? 600 : 400) });
+			label.Foreground(_Ink(isChosen ? 255 : entry.IsChild ? 130 : 170));
 
 			wuxc::Button item;
 			item.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
 			item.HorizontalContentAlignment(wux::HorizontalAlignment::Left);
-			item.Padding({ 12, 8, 12, 9 });
+			item.Padding(entry.IsChild ? wux::Thickness{ 26, 6, 8, 7 } : wux::Thickness{ 12, 8, 8, 9 });
 			item.Content(label);
 			FlattenButton(item, _Ink(255).Color());
-			wux::Automation::AutomationProperties::SetName(item, names[index]);
-			wux::Automation::AutomationProperties::SetAutomationId(item, winrt::hstring(L"StylePage" + std::to_wstring(index)));
-			item.Click(Guard([this, index](auto&&, auto&&) { Show(index); }));
+			if (isChosen)
+			{
+				item.Background(_Ink(18));
+				item.Resources().Insert(winrt::box_value(L"ButtonBackground"), _Ink(18));
+			}
+			wux::Automation::AutomationProperties::SetName(item, entry.Name);
+			wux::Automation::AutomationProperties::SetAutomationId(item, winrt::hstring(L"StylePage" + std::to_wstring(entry.Page)));
+			item.Click(Guard([this, page = entry.Page](auto&&, auto&&) { Show(page); }));
 			_rail.Children().Append(item);
 		}
 
@@ -383,7 +396,26 @@ namespace app
 		_body.Children().Clear();
 		const auto& values = _shell->Values;
 
-		if (page == 0)
+		std::vector<std::pair<int, std::wstring>> native{ { -1, L"Windows setting" }, { 0, L"Off" }, { 1, L"On" } };
+		if (page == 9)
+		{
+			_Section(L"Quick toggles", true);
+			_Toggle(L"Transparent taskbar", &Settings::TaskbarTransparent);
+			_Toggle(L"Clock beside app icons", &Settings::ClockPosition);
+			_Toggle(L"Music widget", &Settings::MediaWidget);
+			_Toggle(L"System monitor", &Settings::MonitorWidget);
+			_Toggle(L"Magnify icons under the pointer", &Settings::DockEffect);
+			_Toggle(L"Animations", &Settings::Motion);
+			_Toggle(L"Reduced motion", &Settings::ReducedMotion);
+			_Section(L"Choices", true);
+			std::vector<std::pair<int, std::wstring>> scenes;
+			for (int style = 0; style < SceneCount; style++)
+				scenes.push_back({ style, SceneName(style) });
+			_Choice(L"Desktop scene", &Settings::DesktopStyle, scenes);
+			_Choice(L"Light or dark mode", &Settings::StartTheme, { { 0, L"Match background" }, { 3, L"Dark" }, { 2, L"Light" }, { 1, L"Follow Windows" } });
+			_Performance();
+		}
+		else if (page == 0)
 		{
 			_Section(L"Background");
 			_Color(L"Background", &Settings::StartColor, { L"#000000", L"#0B0B0D", L"#0A1016", L"#120C16", L"#F3F3F3" });
@@ -400,6 +432,9 @@ namespace app
 			_Section(L"Colors and theme");
 			_Color(L"Accent", &Settings::Accent, { L"", L"#FFFFFF", L"#4CC2FF", L"#6CCB5F", L"#FF99A4" });
 			_Choice(L"Light or dark mode", &Settings::StartTheme, { { 0, L"Match background" }, { 3, L"Dark" }, { 2, L"Light" }, { 1, L"Follow Windows" } });
+			_Choice(L"App mode", &Settings::NativeApps, { { -1, L"Windows setting" }, { 0, L"Dark" }, { 1, L"Light" } });
+			_Section(L"Visual effects");
+			_Choice(L"Windows transparency effects", &Settings::NativeTransparency, native);
 		}
 		else if (page == 1)
 		{
@@ -435,6 +470,9 @@ namespace app
 			_Toggle(L"Hidden icons arrow", &Settings::TrayChevron);
 			_Toggle(L"Notification bell", &Settings::TrayBell);
 			_Choice(L"Show desktop corner", &Settings::NativeCorner, choices);
+			_Section(L"Multiple monitors");
+			_Choice(L"Taskbar on every monitor", &Settings::NativeMonitors, native);
+			_Choice(L"Show open apps on", &Settings::NativeMonitorApps, { { -1, L"Windows setting" }, { 0, L"All taskbars" }, { 1, L"Main and the one with the window" }, { 2, L"The one with the window" } });
 			_Section(L"Visibility");
 			_Choice(L"Hide automatically", &Settings::TaskbarAutoHide, choices);
 			_Toggle(L"Fade when not in use", &Settings::IdleFade, true);
@@ -596,6 +634,9 @@ namespace app
 			bool isOn = values.DesktopStyle;
 			_Section(L"Icon scene");
 			_Gallery();
+			_Section(L"Smart groups", isOn);
+			_Toggle(L"Keep similar icons together", &Settings::DesktopGroup, true, isOn);
+			_Toggle(L"Show group names", &Settings::DesktopLegend, false, isOn && values.DesktopGroup);
 			_Section(L"Look", isOn);
 			_Slider(L"Size", &Settings::DesktopSize, 40, 150, 5, L"%", isOn);
 			_Slider(L"Icon size", &Settings::DesktopIcon, 60, 180, 5, L"%", isOn);
@@ -610,7 +651,9 @@ namespace app
 			_Choice(L"Keep moving", &Settings::DesktopRun, { { 0, L"While you can see the desktop" }, { 1, L"Only while it is in focus" } }, isOn);
 			_Choice(L"Start moving after", &Settings::DesktopDelay, { { 1, L"1 second" }, { 2, L"2 seconds" }, { 4, L"4 seconds" }, { 8, L"8 seconds" }, { 15, L"15 seconds" } }, isOn);
 			_Choice(L"Frame rate", &Settings::DesktopRate, { { 60, L"60 per second" }, { 30, L"30, saves power" } }, isOn);
-			_Section(L"Icons");
+			_Section(L"Icons and wallpaper");
+			_Choice(L"Desktop icons", &Settings::DesktopIcons, { { -1, L"Windows setting" }, { 0, L"Hidden" }, { 1, L"Shown" } });
+			_Choice(L"Wallpaper fit", &Settings::WallpaperFit, { { -1, L"Windows setting" }, { 4, L"Fill" }, { 3, L"Fit" }, { 2, L"Stretch" }, { 0, L"Center" }, { 1, L"Tile" }, { 5, L"Span monitors" } });
 			_Action(L"Bring moved icons back into the scene", L"Icons you drag by hand stay where you put them until you do this", [this] { _Update([](Settings& next) { next.DesktopGather++; }); });
 			_Action(L"Turn off and put icons back", L"Restores the positions from before you turned this on", [this]
 			{
@@ -637,8 +680,12 @@ namespace app
 			bool isOn = values.Motion;
 			_Section(L"Animation");
 			_Toggle(L"Animations", &Settings::Motion, true);
+			_Toggle(L"Reduced motion", &Settings::ReducedMotion);
 			_Slider(L"Speed", &Settings::MotionSpeed, 50, 200, 10, L"%", isOn);
 			_Slider(L"Intensity", &Settings::MotionIntensity, 0, 200, 10, L"%", isOn);
+			_Section(L"Windows");
+			_Choice(L"Minimize and maximize", &Settings::WindowMotion, native);
+			_Choice(L"Animation effects in apps", &Settings::EffectMotion, native);
 			_Section(L"Opening Start");
 			bool isOpening = isOn && values.MotionStart;
 			_Toggle(L"Animate opening", &Settings::MotionStart, true, isOn);
@@ -683,6 +730,15 @@ namespace app
 				_Section(L"Speed");
 				_Action((L"Start opened in " + std::to_wstring(_shell->OpenDelay) + L" ms").c_str(), L"Time from your last key press or click until Windows showed the menu", [] {});
 			}
+			_Section(L"Performance");
+			_Performance();
+			std::string report;
+			if (ReadAll(RootFolder() + L"\\data\\layout.txt", report))
+			{
+				_Section(L"Compatibility");
+				std::wstring version = Widen(report.substr(0, report.find_first_of("\r\n")));
+				_Action(version.substr(0, version.find(L" monitors")).c_str(), L"Every change is saved with its original value and undone when you turn this off", [] {});
+			}
 			_Section(L"Help");
 			_Action(_is_copied ? L"Copied" : L"Copy taskbar report", _is_copied ? L"Paste it wherever you report the problem" : L"Windows version and taskbar positions only. Nothing is sent.", [this]
 			{
@@ -704,12 +760,14 @@ namespace app
 				_Update([](Settings& next)
 				{
 					int startup = next.Startup;
+					int known = next.StartupKnown;
 					int dump = next.Dump;
 					int edit = next.LayoutEdit;
 					int check = next.UpdateCheck;
 					int install = next.UpdateInstall;
 					next = Settings{};
 					next.Startup = startup;
+					next.StartupKnown = known;
 					next.Dump = dump;
 					next.LayoutEdit = edit;
 					next.UpdateCheck = check;
@@ -815,6 +873,31 @@ namespace app
 		_body.Children().Append(_group);
 	}
 
+	void Panel::_Performance()
+	{
+		_List(L"Performance", L"Choose a level", { L"Full effects", L"Balanced", L"Lightest" }, -1, [this](int level)
+		{
+			_Update([&](Settings& next)
+			{
+				next.DesktopRate = level ? 30 : 60;
+				next.DesktopRun = level > 0;
+				next.MonitorPace = level == 0 ? 2 : level == 1 ? 5 : 10;
+				next.StartBlur = level == 2 ? 0 : next.StartBlur;
+				next.TaskbarBlur = level == 2 ? 0 : next.TaskbarBlur;
+				next.DockEffect = level == 2 ? 0 : next.DockEffect;
+				next.IdleFade = level == 2 ? 0 : next.IdleFade;
+				next.Motion = level < 2;
+				next.DesktopStyle = level == 2 ? 0 : next.DesktopStyle;
+			});
+		});
+	}
+
+	static wuxm::SolidColorBrush Paint(int index, int count)
+	{
+		const wu::Color colors[] = { { 255, 255, 92, 122 }, { 255, 76, 194, 255 }, { 255, 255, 210, 63 }, { 255, 95, 224, 138 } };
+		return wuxm::SolidColorBrush(colors[std::min(3, index * 4 / count)]);
+	}
+
 	void Panel::_Gallery()
 	{
 		_cards.clear();
@@ -882,7 +965,7 @@ namespace app
 				dot.Height(7);
 				dot.RadiusX(2);
 				dot.RadiusY(2);
-				dot.Fill(style == SceneOff ? _Ink(90) : wuxm::SolidColorBrush(index % 3 == 0 ? accent : _Ink(index % 3 == 1 ? 235 : 170).Color()));
+				dot.Fill(style == SceneOff ? _Ink(90) : _shell->Values.DesktopGroup ? Paint(style == SceneGalaxy ? (index % 2 ? count / 2 + index / 2 : index / 2) : index, count) : wuxm::SolidColorBrush(index % 3 == 0 ? accent : _Ink(index % 3 == 1 ? 235 : 170).Color()));
 				dot.RenderTransformOrigin({ .5f, .5f });
 				dot.RenderTransform(wuxm::CompositeTransform());
 				if (style == SceneOff)

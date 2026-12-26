@@ -262,6 +262,11 @@ namespace app
 			}
 			else if (message == WM_APP + 6)
 				shell->_CenterClocks();
+			else if (message == WM_HOTKEY && first == 13)
+			{
+				if (shell->_arrange)
+					shell->_arrange->Stop();
+			}
 			else if (message == WM_TIMER && first >= 13 && first <= 15)
 			{
 				if (!shell->_arrange)
@@ -319,7 +324,7 @@ namespace app
 				GetCursorPos(&point);
 				wchar_t name[64]{};
 				GetClassNameW(GetAncestor(WindowFromPoint(point), GA_ROOT), name, 64);
-				if (shell->Values.DockEffect && (wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0))
+				if (shell->Values.DockEffect && !shell->Values.ReducedMotion && (wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0))
 					return 0;
 
 				KillTimer(window, 8);
@@ -600,7 +605,7 @@ namespace app
 
 	bool Shell::IsMotion(int Settings::* toggle) const
 	{
-		return Values.Enabled && Values.Motion && Values.*toggle && Values.MotionIntensity > 0;
+		return Values.Enabled && Values.Motion && !Values.ReducedMotion && Values.*toggle && Values.MotionIntensity > 0;
 	}
 
 	wuxm::Brush Shell::StartBrush() const
@@ -845,7 +850,7 @@ namespace app
 			{
 				auto owner = sender.as<wux::FrameworkElement>();
 				void* key = winrt::get_abi(owner);
-				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || (Values.MotionTaskbar && !Values.DockEffect));
+				bool isAllowed = IsMotion(toggle) && (kind != Role::TaskbarItem || (Values.MotionTaskbar && !(Values.DockEffect && !Values.ReducedMotion)));
 				float size = change == 1 ? Values.HoverSize / 100.f : change;
 				float amount = isAllowed ? size * Values.MotionIntensity / 100 : 0;
 				if (amount == 0 && !_scaled.contains(key))
@@ -977,7 +982,7 @@ namespace app
 			}
 			_Listen(element);
 			_AttachMedia();
-			if (!Values.DockEffect || !Values.Enabled)
+			if (!(Values.DockEffect && !Values.ReducedMotion) || !Values.Enabled)
 				_Magnify(element, -1);
 			break;
 
@@ -1222,7 +1227,7 @@ namespace app
 			auto owner = weak.get();
 			if (Values.IdleFade && _arrange)
 				_arrange->Wake();
-			if (!owner || !Values.Enabled || !Values.DockEffect)
+			if (!owner || !Values.Enabled || !(Values.DockEffect && !Values.ReducedMotion))
 				return;
 			_Magnify(owner, zone(event.OriginalSource()) == 1 ? -1 : event.GetCurrentPoint(owner).Position().X);
 		}))), true);
@@ -1339,8 +1344,18 @@ namespace app
 				auto tray = strip && other.Kind == Role::TaskbarTray ? other.Element.get() : nullptr;
 				auto host = tray ? wuxm::VisualTreeHelper::GetParent(tray).try_as<wuxc::Grid>() : nullptr;
 				uint32_t index = 0;
+				if (strip && tray && !host && tray.ActualWidth() < 1)
+				{
+					auto slot = wuxm::VisualTreeHelper::GetParent(wuxm::VisualTreeHelper::GetParent(tray)).try_as<wux::UIElement>();
+					if (slot)
+						slot.InvalidateMeasure();
+					strip.InvalidateArrange();
+					strip.UpdateLayout();
+					SetTimer(_window, 12, 500, nullptr);
+				}
 				if (!host || FindTop(tray) != FindTop(strip) || !host.Children().IndexOf(tray, index))
 					continue;
+				SetTimer(_window, 12, 500, nullptr);
 
 				wuxc::ContentControl slot{ nullptr };
 				if (auto provider = wux::Application::Current().try_as<wux::Markup::IXamlMetadataProvider>())
@@ -1483,7 +1498,7 @@ namespace app
 			if (tray)
 				Unset(tray, wux::UIElement::RenderTransformProperty());
 			if (_media)
-				_media->Place(strip, 0, 0, -1, -1, 0);
+				_media->Place(strip, 0, 0, -1, -1, 0, {}, -1, 0);
 			if (_arrange)
 				_arrange->Hide(strip);
 			return;
@@ -1536,6 +1551,22 @@ namespace app
 		}
 		std::sort(parts.begin(), parts.end(), [](const Part& a, const Part& b) { return a.Left < b.Left; });
 
+		auto stack = time ? wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>() : nullptr;
+		bool isReady = stack && stack.ActualWidth() >= 1 && width >= 1;
+		double inset = isReady ? layout(stack, button) : 0;
+		double content = !isReady ? 0 : isBeside && Values.ClockBell ? width - inset : stack.ActualWidth();
+		double gap = 8 + Values.ClockOffsetX;
+		bool isMedia = _media && _media->IsShown();
+		bool isMonitor = Values.MonitorWidget && (Values.MonitorCpu || Values.MonitorMemory);
+		double spare = space - (tray ? tray.ActualWidth() : 0) - (isBeside && isReady ? content + (isLoose ? 0 : gap) : 0) - (isMonitor ? 80 : 0) - (isMedia ? 52 : 0);
+		int slots = 0;
+		for (const auto& part : parts)
+		{
+			spare -= part.Width;
+			slots += part.Kind != BlockWidgets;
+		}
+		double spread = slots > 1 ? std::min(double(Values.IconGap), std::max(0.0, spare / (slots - 1))) : 0;
+
 		auto isFree = [this](int kind) { return Values.*Blocks()[kind].Hold != 0; };
 		double natural_first = 1e9;
 		double natural_last = -1e9;
@@ -1553,20 +1584,20 @@ namespace app
 			if (part.Kind == BlockApps && isFree(BlockApps))
 			{
 				part.Goal = cluster;
-				cluster += part.Width + Values.IconGap;
+				cluster += part.Width + spread;
 				hasApps = true;
 			}
 			else if (!isFree(part.Kind))
 			{
 				part.Goal = flow;
-				flow += part.Width + Values.IconGap;
+				flow += part.Width + spread;
 				hasFlow = true;
 			}
 		}
 		if (natural_last < natural_first)
 			return;
-		flow -= hasFlow ? Values.IconGap : 0;
-		cluster -= hasApps ? Values.IconGap : 0;
+		flow -= hasFlow ? spread : 0;
+		cluster -= hasApps ? spread : 0;
 
 		DWORD isCentered = 1;
 		DWORD size = sizeof(isCentered);
@@ -1586,18 +1617,12 @@ namespace app
 
 		double first = hasApps ? group : start;
 		double last = hasApps ? group + cluster : start + flow;
-		for (const auto& part : parts)
-			_Shift(part.Element, part.Goal - part.Left);
 
-		auto stack = time ? wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>() : nullptr;
-		bool isReady = stack && stack.ActualWidth() >= 1 && width >= 1;
 		bool isGrouped = isBeside && !isLoose && !hasApps && isReady;
-		double inset = isReady ? layout(stack, button) : 0;
-		double content = !isReady ? 0 : isBeside && Values.ClockBell ? width - inset : stack.ActualWidth();
-		double gap = 8 + Values.ClockOffsetX;
 		double block = isGrouped ? content + gap : 0;
 		double side = Values.ClockSide ? -1 : 1;
 
+		double reserve = (isLoose && isReady ? content + 8 : 0) + (isBeside && !isLoose && isReady && (isCentered || hasApps || !Values.ClockSide) ? content + gap : 0) + (isMonitor ? 80 : 0) + (isMedia ? 52 : 0);
 		double left = Values.TaskbarEdgeLeft;
 		double right = 0;
 		if (isCentered)
@@ -1608,16 +1633,29 @@ namespace app
 			if (isGrouped && Values.ClockAnchor == 2)
 				move -= side * ((last - first) / 2 + gap + content / 2);
 
+			for (auto& part : parts)
+				if (part.Kind != BlockWidgets && !isFree(part.Kind))
+					part.Goal += move;
+			start += move;
+			if (!hasApps)
+			{
+				first += move;
+				last += move;
+			}
 			right = left;
-			if (move > 0)
-				left += 2 * move;
-			else
-				right -= 2 * move;
+			left += reserve / 2;
+			right += reserve / 2;
 		}
 		else
+		{
 			left += std::max(0, Values.TaskbarShift) + (isGrouped && Values.ClockSide ? block : 0);
+			right += reserve;
+		}
 
 		auto margin = strip.Margin();
+		for (auto& part : parts)
+			if (part.Kind == BlockWidgets && !isFree(BlockWidgets))
+				part.Goal = isCentered ? part.Left - (margin.Left - Values.TaskbarEdgeLeft) : part.Left + margin.Right;
 		if (std::abs(margin.Left - left) > .5 || std::abs(margin.Right - right) > .5)
 		{
 			Set(strip, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ left, 0, right, 0 }));
@@ -1626,12 +1664,150 @@ namespace app
 
 		double tray_left = space;
 		double tray_width = tray ? tray.ActualWidth() : 0;
+		double tray_rest = tray ? layout(tray, root) : 0;
 		if (tray)
+			tray_left = isFree(BlockTray) ? ResolvePlace(Values, BlockTray, tray_width, space) : tray_rest + (slot ? right - Values.TaskbarEdgeRight : 0);
+
+		struct Body
 		{
-			double rest = layout(tray, root);
-			tray_left = isFree(BlockTray) ? ResolvePlace(Values, BlockTray, tray_width, space) : rest + (slot ? right - Values.TaskbarEdgeRight : 0);
-			_Shift(tray, tray_left - rest);
+			int Kind = BlockApps;
+			Part* Owner = nullptr;
+			double Want = 0;
+			double Width = 0;
+			double Weight = 1;
+			double Order = 0;
+			double Left = 0;
+		};
+
+		std::vector<Body> bodies;
+		auto add = [&](int kind, Part* owner, double want, double width, double weight)
+		{
+			if (width < 1)
+				return;
+			Body body{ kind, owner, want, width, weight };
+			body.Order = want + width / 2;
+			bodies.push_back(body);
+		};
+		double extra = isBeside && !isLoose && isReady ? content + gap : 0;
+		double before = side < 0 ? extra : 0;
+		if (hasFlow || !hasApps)
+		{
+			add(BlockCount, nullptr, start - (hasApps ? 0 : before), flow + (hasApps ? 0 : extra), 100);
+			if (!bodies.empty())
+				bodies.back().Order = isCentered ? space / 2 + Values.TaskbarShift : start + 22;
 		}
+		if (hasApps)
+		{
+			add(BlockApps, nullptr, group - before, cluster + extra, 100);
+			if (!bodies.empty())
+				bodies.back().Order = Values.AppsHold == 1 ? Values.AppsSpot + 22 : Values.AppsHold == 2 ? space / 2 + Values.AppsSpot : space - Values.AppsSpot - 22;
+		}
+		for (auto& part : parts)
+			if (part.Kind == BlockWidgets || (part.Kind != BlockApps && isFree(part.Kind)))
+				add(part.Kind, &part, part.Goal, part.Width, isFree(part.Kind) ? 10 : 5);
+		add(BlockTray, nullptr, tray_left, tray_width, isFree(BlockTray) ? 10 : 1000000);
+		if (isLoose && isReady)
+			add(BlockClock, nullptr, ResolvePlace(Values, BlockClock, content, space), content, 4);
+		if (isMonitor && isFree(BlockMonitor))
+			add(BlockMonitor, nullptr, ResolvePlace(Values, BlockMonitor, 72, space), 72, 3);
+		if (isMedia && isFree(BlockMedia))
+			add(BlockMedia, nullptr, ResolvePlace(Values, BlockMedia, Values.MediaWidth, space), Values.MediaWidth, 2);
+		std::stable_sort(bodies.begin(), bodies.end(), [](const Body& a, const Body& b) { return a.Order < b.Order; });
+
+		double between = 8;
+		auto measure = [&]
+		{
+			double total = 0;
+			for (const auto& body : bodies)
+				total += body.Width + between;
+			return total - between;
+		};
+		auto tighten = [&]
+		{
+			between = 0;
+			between = bodies.size() > 1 ? std::max(0.0, std::min(8.0, (space - measure()) / (bodies.size() - 1))) : 8;
+		};
+		for (auto& body : bodies)
+			if (double excess = measure() - space; body.Kind == BlockMedia && excess > 0)
+			{
+				double width = std::max(44.0, body.Width - excess);
+				body.Want += (body.Width - width) / 2;
+				body.Width = width;
+			}
+		tighten();
+		for (int kind : { BlockMedia, BlockMonitor })
+			if (measure() > space + .01)
+			{
+				std::erase_if(bodies, [&](const Body& body) { return body.Kind == kind; });
+				tighten();
+			}
+
+		struct Pool
+		{
+			double Sum = 0;
+			double Weight = 0;
+			size_t Count = 0;
+		};
+
+		std::vector<Pool> pools;
+		double offset = 0;
+		for (const auto& body : bodies)
+		{
+			pools.push_back({ (body.Want - offset) * body.Weight, body.Weight, 1 });
+			offset += body.Width + between;
+			while (pools.size() > 1 && pools[pools.size() - 2].Sum / pools[pools.size() - 2].Weight > pools.back().Sum / pools.back().Weight)
+			{
+				auto tail = pools.back();
+				pools.pop_back();
+				pools.back().Sum += tail.Sum;
+				pools.back().Weight += tail.Weight;
+				pools.back().Count += tail.Count;
+			}
+		}
+		double room = std::max(0.0, space - measure());
+		offset = 0;
+		size_t position = 0;
+		double clock_goal = -1;
+		double monitor_goal = -1;
+		double media_goal = -1;
+		double media_width = 0;
+		for (const auto& pool : pools)
+			for (size_t count = 0; count < pool.Count; count++)
+			{
+				auto& body = bodies[position++];
+				body.Left = std::max(0.0, std::min(room, pool.Sum / pool.Weight)) + offset;
+				offset += body.Width + between;
+				double delta = body.Left - body.Want;
+				if (body.Owner)
+					body.Owner->Goal = body.Left;
+				else if (body.Kind == BlockTray)
+					tray_left = body.Left;
+				else if (body.Kind == BlockClock)
+					clock_goal = body.Left;
+				else if (body.Kind == BlockMonitor)
+					monitor_goal = body.Left;
+				else if (body.Kind == BlockMedia)
+				{
+					media_goal = body.Left;
+					media_width = body.Width;
+				}
+				else if (body.Kind == BlockCount || body.Kind == BlockApps)
+				{
+					bool isApps = body.Kind == BlockApps;
+					for (auto& part : parts)
+						if (isApps ? part.Kind == BlockApps : part.Kind != BlockWidgets && !isFree(part.Kind))
+							part.Goal += delta;
+					if (isApps == hasApps)
+					{
+						first += delta;
+						last += delta;
+					}
+				}
+			}
+		for (const auto& part : parts)
+			_Shift(part.Element, part.Goal - part.Left);
+		if (tray)
+			_Shift(tray, tray_left - tray_rest);
 
 		double clock_left = -1;
 		double next = 0;
@@ -1642,7 +1818,7 @@ namespace app
 				Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
 				_Recheck();
 			}
-			clock_left = isLoose ? ResolvePlace(Values, BlockClock, content, space) : Values.ClockSide ? first - gap - content : last + gap;
+			clock_left = isLoose ? clock_goal : Values.ClockSide ? first - gap - content : last + gap;
 			next = std::round(clock_left - inset - (tray_left + layout(button, tray ? tray : root.as<wux::DependencyObject>())));
 		}
 		else if (isReady)
@@ -1665,12 +1841,14 @@ namespace app
 		if (tray_width >= 1)
 			spots.push_back({ BlockTray, tray_left, isReady && !isBeside ? clock_left - tray_left - 4 : tray_width });
 
+		if (media_goal >= 0)
+			spots.push_back({ BlockMedia, media_goal, media_width });
 		double limit = space;
 		for (bool isMoved = true; isMoved;)
 		{
 			isMoved = false;
 			for (const auto& spot : spots)
-				if (spot.Kind != BlockApps && spot.Left > last && spot.Left < limit && spot.Left + std::max(spot.Width, spot.Kind == BlockTray ? tray_width : 0) > limit - 80)
+				if (spot.Kind != BlockApps && spot.Left > last - .5 && spot.Left < limit && spot.Left + std::max(spot.Width, spot.Kind == BlockTray ? tray_width : 0) > limit - 80)
 				{
 					limit = spot.Left;
 					isMoved = true;
@@ -1679,7 +1857,7 @@ namespace app
 		auto board = _FindRoot(strip);
 		if (_arrange && board)
 		{
-			double monitor = _arrange->PlaceMonitor(strip, board, limit, last);
+			double monitor = _arrange->PlaceMonitor(strip, board, limit, last, isFree(BlockMonitor) ? monitor_goal : -2);
 			if (monitor >= 0)
 			{
 				spots.push_back({ BlockMonitor, monitor, 72 });
@@ -1689,8 +1867,12 @@ namespace app
 		}
 		if (_media)
 		{
-			auto [place, wide] = _media->Place(strip, first, last, isGrouped || (isBeside && !isLoose) ? clock_left : -1, clock_left + content, limit);
-			if (wide > 0)
+			std::vector<std::pair<double, double>> taken;
+			for (const auto& spot : spots)
+				if (spot.Kind != BlockMedia)
+					taken.push_back({ spot.Left, spot.Left + (spot.Kind == BlockTray ? tray_width : spot.Width) });
+			auto [place, wide] = _media->Place(strip, first, last, isBeside && !isLoose ? clock_left : -1, clock_left + content, limit, taken, isFree(BlockMedia) ? media_goal : -2, media_width);
+			if (wide > 0 && media_goal < 0)
 				spots.push_back({ BlockMedia, place, wide });
 		}
 		if (_arrange && board)

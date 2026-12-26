@@ -28,7 +28,9 @@ Open **Layout**, **Arrange on the taskbar** to drag Start, Search, Task view, Wi
 
 ## Desktop scenes
 
-Open **Desktop** and pick a template to turn your desktop icons into a planet, Saturn, a solar system, a globe, a galaxy, an atom, a carousel or a helix. The scene moves while you can see the desktop and pauses 2 seconds after a full screen or maximized window covers it. Point at an icon and the scene waits, so you can open or right-click it right there. Dragging and renaming settle the icons first. Icons you drag stay where you put them. Turning it off restores the positions from before.
+Open **Desktop** and pick a template to turn your desktop icons into a planet, Saturn, a solar system, a globe, a galaxy, an atom, a carousel or a helix. The scene moves while you can see the desktop and pauses 2 seconds after a full screen or maximized window covers it. Point at an icon and the scene waits, so you can open or right-click it right there. Dragging and renaming settle the icons first. Similar icons stay together, such as games, browsers, videos, photos and folders. Icons you drag stay where you put them. Turning it off restores the positions from before.
+
+Items never cover each other. When apps are added, the clock and widgets automatically adjust, and they return to where you put them when there is room again.
 
 ## Music widget
 

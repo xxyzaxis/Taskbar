@@ -31,12 +31,14 @@ Prepare-Desktop
 $nativeMode = (Get-ItemProperty $mode).SystemUsesLightTheme
 $nativeLoad = (Get-Process explorer | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
 
-Check 'silent install' ((App '--install --startup' $Exe) -eq 0)
+Check 'silent install' ((App '--install' $Exe) -eq 0)
 Start-Sleep 5; Key 0x1B; Click 1000 500; Start-Sleep 6
 Check 'no window on start' (-not (Get-Process TaskbarStart, WindowsTerminal, OpenConsole -EA SilentlyContinue | ? MainWindowTitle -match 'TaskbarStart'))
 Check 'loaded in explorer' (Modules explorer)
 Check 'loaded in Start' (Modules StartMenuExperienceHost)
 Check 'startup entry' ((Get-ItemProperty $run).TaskbarStart -like '*TaskbarStart.exe" --background') (Get-ItemProperty $run).TaskbarStart
+Setting 'general.startup' 0; Start-Sleep 1; Check 'startup can be turned off' (-not (Get-ItemProperty $run).TaskbarStart); [void](App '--install --keep' $Exe); Start-Sleep 4; Check 'startup stays off after an update' (-not (Get-ItemProperty $run).TaskbarStart)
+Setting 'general.startupknown' 0; [void](App '--install --keep' $Exe); Start-Sleep 5; Check 'older installs get startup once' ((Get-ItemProperty $run).TaskbarStart); Setting 'general.startup' 1; Start-Sleep 1
 
 Setting 'taskbar.autohide' 1; Click 1000 500; Start-Sleep 4
 $script:Wallpaper = Shot 'wallpaper'
@@ -50,12 +52,12 @@ Check 'Start edges are #000000' (([Pixels]::Black($image, $left + 20, $top, $wid
 Check 'Start footer has no divider' ([Pixels]::Black($image, $left + 60, $top + $height - 62, 300, 3) -eq 1)
 
 Click $gear[0] $gear[1]; Start-Sleep 1; $before = Shot 'styled-panel'
-Click ($left + 70) ($top + 95 + 37); Start-Sleep 1; [void](Shot 'styled-panel-taskbar')
+Open-Page 1; Start-Sleep 1; [void](Shot 'styled-panel-taskbar')
 Click ($left + $width - 60) ($top + 134); Start-Sleep 1
 Check 'panel toggle saves' ((Get-Content $Ini) -contains 'taskbar.transparent=0')
 Click ($left + $width - 60) ($top + 134); Start-Sleep 1
 Check 'panel toggle saves back' ((Get-Content $Ini) -contains 'taskbar.transparent=1')
-Click ($left + 70) ($top + 95 + 111); Start-Sleep 1; [void](Shot 'styled-panel-clock')
+Open-Page 3; Start-Sleep 1; [void](Shot 'styled-panel-clock')
 Click ($left + 42) ($top + 38); Start-Sleep 1; $image = Shot 'styled-panel-closed'
 Check 'panel closes to Start' ([Pixels]::Same($image, $before, $left, $top, $width, $height) -lt .99)
 Key 0x1B; Start-Sleep 1

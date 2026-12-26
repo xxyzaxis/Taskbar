@@ -10,7 +10,8 @@ namespace app
 	struct Settings
 	{
 		int Enabled = 1;
-		int Startup = 0;
+		int Startup = 1;
+		int StartupKnown = 0;
 		int Dump = 0;
 		int UpdateAuto = 1;
 		int UpdateCheck = 0;
@@ -61,6 +62,15 @@ namespace app
 		int NativeBadges = -1;
 		int NativeFlashing = -1;
 		int NativeCorner = -1;
+		int NativeTransparency = -1;
+		int NativeApps = -1;
+		int NativeMonitors = -1;
+		int NativeMonitorApps = -1;
+		int WindowMotion = -1;
+		int EffectMotion = -1;
+		int WallpaperFit = -1;
+		int DesktopIcons = -1;
+		int ReducedMotion = 0;
 		int LayoutEdit = 0;
 		int LayoutSnap = 1;
 		int StartHold = 0;
@@ -106,6 +116,8 @@ namespace app
 		int DesktopDelay = 2;
 		int DesktopRate = 60;
 		int DesktopRun = 0;
+		int DesktopGroup = 1;
+		int DesktopLegend = 1;
 		int DesktopGather = 0;
 		std::wstring DesktopColor = L"#4C8DFF";
 		int TaskbarShift = 0;
@@ -213,6 +225,7 @@ namespace app
 		static const std::vector<IntField> fields{
 			{ "general.enabled", &Settings::Enabled, 0, 1 },
 			{ "general.startup", &Settings::Startup, 0, 1 },
+			{ "general.startupknown", &Settings::StartupKnown, 0, 1 },
 			{ "general.dump", &Settings::Dump, 0, 1000000 },
 			{ "update.auto", &Settings::UpdateAuto, 0, 1 },
 			{ "update.check", &Settings::UpdateCheck, 0, 1000000 },
@@ -258,6 +271,15 @@ namespace app
 			{ "native.badges", &Settings::NativeBadges, -1, 1 },
 			{ "native.flashing", &Settings::NativeFlashing, -1, 1 },
 			{ "native.corner", &Settings::NativeCorner, -1, 1 },
+			{ "native.transparency", &Settings::NativeTransparency, -1, 1 },
+			{ "native.apps", &Settings::NativeApps, -1, 1 },
+			{ "native.monitors", &Settings::NativeMonitors, -1, 1 },
+			{ "native.monitorapps", &Settings::NativeMonitorApps, -1, 2 },
+			{ "native.windows", &Settings::WindowMotion, -1, 1 },
+			{ "native.effects", &Settings::EffectMotion, -1, 1 },
+			{ "native.wallpaper", &Settings::WallpaperFit, -1, 5 },
+			{ "native.icons", &Settings::DesktopIcons, -1, 1 },
+			{ "motion.reduced", &Settings::ReducedMotion, 0, 1 },
 			{ "layout.edit", &Settings::LayoutEdit, 0, 1000000 },
 			{ "layout.snap", &Settings::LayoutSnap, 0, 1 },
 			{ "layout.start", &Settings::StartHold, 0, 3 },
@@ -302,6 +324,8 @@ namespace app
 			{ "desktop.delay", &Settings::DesktopDelay, 1, 30 },
 			{ "desktop.rate", &Settings::DesktopRate, 30, 60 },
 			{ "desktop.run", &Settings::DesktopRun, 0, 1 },
+			{ "desktop.group", &Settings::DesktopGroup, 0, 1 },
+			{ "desktop.legend", &Settings::DesktopLegend, 0, 1 },
 			{ "desktop.gather", &Settings::DesktopGather, 0, 1000000 },
 			{ "taskbar.shift", &Settings::TaskbarShift, -900, 900 },
 			{ "taskbar.edgeleft", &Settings::TaskbarEdgeLeft, 0, 600 },

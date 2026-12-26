@@ -16,7 +16,8 @@ namespace app
 		void Attach(const wuxc::Grid& root, const wux::FrameworkElement& frame, const wux::FrameworkElement& strip, const wux::FrameworkElement& tray);
 		void Apply();
 		void Refresh();
-		std::pair<double, double> Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit);
+		bool IsShown() const;
+		std::pair<double, double> Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double width);
 		void Tick();
 		void CommitSeek();
 		std::wstring Describe() const;
@@ -41,7 +42,6 @@ namespace app
 		winrt::fire_and_forget _Seek(int64_t position);
 		void _Command(int kind);
 		void _Show();
-		bool _IsShown() const;
 		void _Open(const wux::FrameworkElement& target);
 		void _Paint(Face& face);
 		wuxc::Button _Button(const wchar_t* glyph, const wchar_t* name, double size, int kind);

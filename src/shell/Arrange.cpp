@@ -151,11 +151,11 @@ namespace app
 		}
 	}
 
-	double Arrange::PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last)
+	double Arrange::PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last, double goal)
 	{
 		const auto& values = _shell->Values;
 		auto& board = _Board(strip, root);
-		bool isShown = values.Enabled && values.MonitorWidget && (values.MonitorCpu || values.MonitorMemory) && (values.MonitorHold || limit - 80 > last);
+		bool isShown = values.Enabled && values.MonitorWidget && (values.MonitorCpu || values.MonitorMemory) && (goal > -2 ? goal >= 0 : limit - 80 > last);
 		auto visibility = isShown ? wux::Visibility::Visible : wux::Visibility::Collapsed;
 		if (board.Monitor.Visibility() != visibility)
 		{
@@ -166,7 +166,7 @@ namespace app
 		if (!isShown)
 			return -1;
 
-		double left = values.MonitorHold ? ResolvePlace(values, BlockMonitor, 72, root.ActualWidth()) : limit - 80;
+		double left = goal >= 0 ? goal : limit - 80;
 		if (std::abs(board.Monitor.Margin().Left - left) > .5)
 			board.Monitor.Margin({ left, 0, 0, 0 });
 		return left;
@@ -316,6 +316,7 @@ namespace app
 		_since = GetTickCount64();
 		_SetIdle(false);
 		SetTimer(_window, 13, 100, nullptr);
+		RegisterHotKey(_window, 13, MOD_NOREPEAT, VK_ESCAPE);
 		PostMessageW(_window, WM_APP + 6, 0, 0);
 	}
 
@@ -328,6 +329,7 @@ namespace app
 			_shell->Commit(_shell->Values);
 		_is_editing = false;
 		KillTimer(_window, 13);
+		UnregisterHotKey(_window, 13);
 		for (auto& board : _boards)
 			try
 			{
@@ -523,6 +525,8 @@ namespace app
 				if (_held >= 0 || !item.CapturePointer(event.Pointer()))
 					return;
 				_held = kind;
+				for (auto& other : _boards)
+					other.Rest = other.Spots;
 				_is_moved = false;
 				_grip = event.GetCurrentPoint(item).Position().X;
 				_Describe(kind);
@@ -651,12 +655,12 @@ namespace app
 				test((space - width) / 2, space / 2);
 				test(8, 8);
 				test(space - width - 8, space - 8);
-				for (const auto& spot : board.Spots)
+				for (const auto& spot : board.Rest)
 				{
 					if (spot.Kind == kind || (kind == BlockTray && spot.Kind == BlockClock && !values.ClockHold && !values.ClockPosition))
 						continue;
-					test(spot.Left - width - 4, spot.Left - 2);
-					test(spot.Left + spot.Width + 4, spot.Left + spot.Width + 2);
+					test(spot.Left - width - 8, spot.Left - 4);
+					test(spot.Left + spot.Width + 8, spot.Left + spot.Width + 4);
 				}
 				left = found;
 			}

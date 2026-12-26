@@ -319,6 +319,14 @@ namespace
 		{ "flashing", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarFlashing", &Settings::NativeFlashing, L"TraySettings" },
 		{ "corner", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarSd", &Settings::NativeCorner, L"TraySettings" },
 		{ "endtask", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", L"TaskbarEndTask", &Settings::NativeEndTask, L"TraySettings" },
+		{ "transparency", L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", &Settings::NativeTransparency, L"ImmersiveColorSet" },
+		{ "apps", L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", &Settings::NativeApps, L"ImmersiveColorSet" },
+		{ "monitors", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"MMTaskbarEnabled", &Settings::NativeMonitors, L"TraySettings" },
+		{ "monitorapps", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"MMTaskbarMode", &Settings::NativeMonitorApps, L"TraySettings" },
+		{ "windows", nullptr, L"windows", &Settings::WindowMotion, L"" },
+		{ "effects", nullptr, L"effects", &Settings::EffectMotion, L"" },
+		{ "wallpaper", nullptr, L"wallpaper", &Settings::WallpaperFit, L"" },
+		{ "icons", nullptr, L"icons", &Settings::DesktopIcons, L"" },
 		{ "autohide", nullptr, nullptr, &Settings::TaskbarAutoHide, L"" },
 	};
 
@@ -370,8 +378,42 @@ namespace
 			WriteAll(path, next);
 	}
 
+	IDesktopWallpaper* OpenWallpaper()
+	{
+		IDesktopWallpaper* wallpaper = nullptr;
+		CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&wallpaper));
+		return wallpaper;
+	}
+
 	bool ReadNative(const NativeValue& item, int& value)
 	{
+		std::string key = item.Key;
+		if (key == "windows")
+		{
+			ANIMATIONINFO info{ sizeof(info) };
+			bool isRead = SystemParametersInfoW(SPI_GETANIMATION, sizeof(info), &info, 0);
+			value = info.iMinAnimate != 0;
+			return isRead;
+		}
+		if (key == "effects")
+		{
+			BOOL isOn = TRUE;
+			bool isRead = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &isOn, 0);
+			value = isOn != 0;
+			return isRead;
+		}
+		if (key == "wallpaper")
+		{
+			DESKTOP_WALLPAPER_POSITION fit{};
+			auto wallpaper = OpenWallpaper();
+			bool isRead = wallpaper && SUCCEEDED(wallpaper->GetPosition(&fit));
+			if (wallpaper)
+				wallpaper->Release();
+			value = int(fit);
+			return isRead;
+		}
+		if (key == "icons")
+			return ShellProcess() && ReadDesktopIcons(value);
 		if (!item.Path)
 		{
 			if (!ShellProcess())
@@ -391,6 +433,29 @@ namespace
 	void WriteNative(const NativeValue& item, int value)
 	{
 		DWORD number = DWORD(value);
+		std::string key = item.Key;
+		if (key == "windows")
+		{
+			ANIMATIONINFO info{ sizeof(info), value };
+			SystemParametersInfoW(SPI_SETANIMATION, sizeof(info), &info, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+			return;
+		}
+		if (key == "effects")
+		{
+			SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, reinterpret_cast<void*>(INT_PTR(value)), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+			return;
+		}
+		if (key == "wallpaper")
+		{
+			if (auto wallpaper = OpenWallpaper())
+			{
+				wallpaper->SetPosition(DESKTOP_WALLPAPER_POSITION(value));
+				wallpaper->Release();
+			}
+			return;
+		}
+		if (key == "icons")
+			return ShowDesktopIcons(value);
 		if (!item.Path)
 		{
 			APPBARDATA bar{ sizeof(bar) };
@@ -449,6 +514,10 @@ namespace
 		for (const auto& item : native_values)
 		{
 			int wanted = !settings.Enabled ? -1 : item.Member == &Settings::StartTheme ? WindowsMode(settings) : settings.*item.Member;
+			if (settings.Enabled && settings.ReducedMotion && (item.Member == &Settings::WindowMotion || item.Member == &Settings::EffectMotion))
+				wanted = 0;
+			if (wanted < 0 && !saved.contains(item.Key))
+				continue;
 			int current = 0;
 			if (!ReadNative(item, current))
 				continue;
@@ -733,7 +802,7 @@ namespace
 
 			bool isEnabling = next.Enabled && !Values.Enabled;
 			bool isDisabling = !next.Enabled && Values.Enabled;
-			if (next.DesktopStyle != Values.DesktopStyle)
+			if (next.DesktopStyle != Values.DesktopStyle || next.DesktopIcons != Values.DesktopIcons)
 				SceneExits.clear();
 			Values = next;
 			RunScene();
@@ -842,6 +911,12 @@ namespace
 
 		HANDLE change = FindFirstChangeNotificationW((BaseFolder() + L"\\data").c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
 		background.Values = LoadSettings(SettingsPath());
+		if (!background.Values.StartupKnown)
+		{
+			background.Values.StartupKnown = 1;
+			background.Values.Startup = 1;
+			SaveSettings(SettingsPath(), background.Values);
+		}
 		if (ApplyNative(background.Values))
 			background.RequestRenewal();
 		ApplyStartup(background.Values);
@@ -1142,6 +1217,7 @@ namespace
 		{
 			settings.Enabled = 1;
 			settings.Startup = isStartup;
+			settings.StartupKnown = 1;
 		}
 		SaveSettings(SettingsPath(), settings);
 		ApplyStartup(settings);
@@ -1270,7 +1346,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	if (has(L"--update"))
 		return RunUpdate(L"--install --keep", false);
 	if (has(L"--install"))
-		return Install(has(L"--startup"), !has(L"--keep"));
+		return Install(!has(L"--no-startup"), !has(L"--keep"));
 	if (has(L"--uninstall"))
 	{
 		if (!has(L"--silent") && Ask(L"Remove taskbar and Start customization?", L"Your original taskbar and Start menu come back. The taskbar restarts briefly.", { { 10, L"Remove" } }, nullptr, nullptr) != 10)
@@ -1286,7 +1362,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		if (choice != 10)
 			return 1;
 
-		if (RunUpdate(isStartup ? L"--install --startup" : L"--install", true) == 0)
+		if (RunUpdate(isStartup ? L"--install --startup" : L"--install --no-startup", true) == 0)
 			return 0;
 
 		int status = Install(isStartup, true);

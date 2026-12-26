@@ -23,7 +23,7 @@ namespace app
 		void Apply();
 		void Wake();
 		void CheckIdle();
-		double PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last);
+		double PlaceMonitor(const wux::FrameworkElement& strip, const wuxc::Grid& root, double limit, double last, double goal);
 		void Update(const wux::FrameworkElement& strip, const wuxc::Grid& root, const wux::FrameworkElement& tray, const std::vector<Spot>& spots, double space);
 		void Hide(const wux::FrameworkElement& strip);
 		std::wstring Describe() const;
@@ -37,6 +37,7 @@ namespace app
 			std::vector<wuxc::Border> Islands;
 			std::vector<wuxc::Border> Handles;
 			std::vector<Spot> Spots;
+			std::vector<Spot> Rest;
 			wuxc::Canvas Cover{ nullptr };
 			wuxs::Rectangle Guide{ nullptr };
 			wuxc::StackPanel Monitor{ nullptr };

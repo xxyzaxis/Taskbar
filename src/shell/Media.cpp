@@ -292,7 +292,7 @@ namespace app
 		face.Toggle.Foreground(_Ink(255));
 	}
 
-	bool Media::_IsShown() const
+	bool Media::IsShown() const
 	{
 		return _shell->Values.Enabled && _shell->Values.MediaWidget && _session && (_is_playing || !_shell->Values.MediaHidePaused);
 	}
@@ -307,7 +307,7 @@ namespace app
 
 	void Media::_Show()
 	{
-		bool isActive = _IsShown();
+		bool isActive = IsShown();
 		for (auto& face : _faces)
 		{
 			if (isActive)
@@ -328,7 +328,7 @@ namespace app
 		Tick();
 	}
 
-	std::pair<double, double> Media::Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit)
+	std::pair<double, double> Media::Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double size)
 	{
 		const auto& values = _shell->Values;
 		for (auto& face : _faces)
@@ -336,7 +336,7 @@ namespace app
 			auto root = face.Root.get();
 			if (!root || face.Strip.get() != strip)
 				continue;
-			if (!_IsShown() || limit <= 0)
+			if (!IsShown() || limit <= 0 || goal == -1)
 			{
 				face.Body.Visibility(wux::Visibility::Collapsed);
 				continue;
@@ -359,12 +359,36 @@ namespace app
 			int place = values.MediaPlace == 0 && blockLeft - low < 120 ? 2 : values.MediaPlace;
 			double from = place == 0 ? low : blockRight + 12;
 			double to = place == 0 ? blockLeft - 12 : high;
+			for (bool isMoved = true; isMoved;)
+			{
+				isMoved = false;
+				for (const auto& [start, end] : taken)
+				{
+					if (place != 1 && start < from + 8 && end > from - 8 && end + 8 > from + .5)
+					{
+						from = end + 8;
+						isMoved = true;
+					}
+					if (place == 1 && end > to - 8 && start < to && start - 8 < to - .5)
+					{
+						to = start - 8;
+						isMoved = true;
+					}
+				}
+			}
+			for (const auto& [start, end] : taken)
+			{
+				if (place != 1 && start >= from)
+					to = std::min(to, start - 8);
+				if (place == 1 && end <= to)
+					from = std::max(from, end + 8);
+			}
 			double width = std::min(double(values.MediaWidth), to - from);
 			double left = place == 1 ? to - width : from;
-			if (values.MediaHold)
+			if (goal >= 0)
 			{
-				width = values.MediaWidth;
-				left = ResolvePlace(values, BlockMedia, width, root.ActualWidth());
+				width = size;
+				left = goal;
 			}
 
 			if (width < 40)
