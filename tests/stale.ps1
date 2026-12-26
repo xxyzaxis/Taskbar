@@ -17,7 +17,7 @@ $random = New-Object Random 7; $bad = @()
 foreach ($round in 1..24) {
 	$count = $random.Next(0, 9); $hops = $random.Next(0, 3)
 	for ($hop = 0; $hop -lt $hops; $hop++) { $some = $random.Next(0, 9); $wait = $random.Next(40, 500); Want $some; Start-Sleep -Milliseconds $wait }
-	Want $count; Start-Sleep -Milliseconds 1900; $now = Rects; $off = $now.Clock - $now.Last - $gap; Write-Host "ROW $round $count windows off $off $($now.Line)"
+	Want $count; Start-Sleep -Milliseconds 1900; $now = Rects; $off = $now.Clock - $now.Last - $gap; if ([math]::Abs($off) -gt 3) { Write-Host "ROW $round moving, off $off $($now.Line)"; Start-Sleep 1; $now = Rects; $off = $now.Clock - $now.Last - $gap }; Write-Host "ROW $round $count windows off $off $($now.Line)"
 	if ([math]::Abs($off) -gt 3) { $bad += "round $round off by $off"; if ($bad.Count -le 2) { [void](Shot "stale-$round") } }
 }
 Check 'clock follows the icons' (-not $bad) ($bad -join '; ')

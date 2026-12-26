@@ -5,8 +5,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
-        script: ["zko1.ps1","zko2.ps1","zko3.ps1","zko4.ps1","zko5.ps1","zko6.ps1","zkj1.ps1","zkj2.ps1","zkj3.ps1","zkj4.ps1","zkj5.ps1","zkj6.ps1","zinside1.ps1","zinside2.ps1","zinside3.ps1","zinside4.ps1","zinside5.ps1","zinside6.ps1"]
+        os: [windows-2025, windows-11-arm]
+        script: ["editing.ps1", "editing-inside.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true
