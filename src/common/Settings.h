@@ -91,6 +91,12 @@ namespace app
 		int MediaSpot = 0;
 		int MonitorHold = 0;
 		int MonitorSpot = 0;
+		int ClockJoin = 0;
+		int ClockTurn = 0;
+		int MediaJoin = 0;
+		int MediaTurn = 0;
+		int MonitorJoin = 0;
+		int MonitorTurn = 0;
 		int IconGap = 0;
 		int IslandStyle = 0;
 		std::wstring IslandColor = L"#000000";
@@ -192,6 +198,8 @@ namespace app
 		const wchar_t* Name;
 		int Settings::* Hold;
 		int Settings::* Spot;
+		int Settings::* Join = nullptr;
+		int Settings::* Turn = nullptr;
 	};
 
 	enum BlockKind { BlockStart, BlockSearch, BlockTaskView, BlockWidgets, BlockApps, BlockClock, BlockTray, BlockMedia, BlockMonitor, BlockCount };
@@ -204,12 +212,35 @@ namespace app
 			{ L"Task view", &Settings::TaskViewHold, &Settings::TaskViewSpot },
 			{ L"Widgets", &Settings::WidgetsHold, &Settings::WidgetsSpot },
 			{ L"App icons", &Settings::AppsHold, &Settings::AppsSpot },
-			{ L"Clock", &Settings::ClockHold, &Settings::ClockSpot },
+			{ L"Clock", &Settings::ClockHold, &Settings::ClockSpot, &Settings::ClockJoin, &Settings::ClockTurn },
 			{ L"Tray", &Settings::TrayHold, &Settings::TraySpot },
-			{ L"Music widget", &Settings::MediaHold, &Settings::MediaSpot },
-			{ L"System monitor", &Settings::MonitorHold, &Settings::MonitorSpot },
+			{ L"Music widget", &Settings::MediaHold, &Settings::MediaSpot, &Settings::MediaJoin, &Settings::MediaTurn },
+			{ L"System monitor", &Settings::MonitorHold, &Settings::MonitorSpot, &Settings::MonitorJoin, &Settings::MonitorTurn },
 		};
 		return blocks;
+	}
+
+	inline void ClearPlace(Settings& settings, const Block& block)
+	{
+		settings.*block.Hold = settings.*block.Spot = 0;
+		if (block.Join)
+			settings.*block.Join = settings.*block.Turn = 0;
+	}
+
+	inline int JoinOf(const Settings& settings, int kind)
+	{
+		const auto& block = Blocks()[kind];
+		return block.Join && settings.*block.Hold ? settings.*block.Join : 0;
+	}
+
+	inline std::vector<int> JoinedAt(const Settings& settings, int zone)
+	{
+		std::vector<int> kinds;
+		for (int kind = 0; kind < int(Blocks().size()); kind++)
+			if (JoinOf(settings, kind) == zone)
+				kinds.push_back(kind);
+		std::stable_sort(kinds.begin(), kinds.end(), [&](int a, int b) { return settings.*Blocks()[a].Turn < settings.*Blocks()[b].Turn; });
+		return kinds;
 	}
 
 	inline double ResolvePlace(const Settings& settings, int kind, double width, double space)
@@ -300,6 +331,12 @@ namespace app
 			{ "layout.mediax", &Settings::MediaSpot, -6000, 6000 },
 			{ "layout.monitor", &Settings::MonitorHold, 0, 3 },
 			{ "layout.monitorx", &Settings::MonitorSpot, -6000, 6000 },
+			{ "layout.clockjoin", &Settings::ClockJoin, 0, 4 },
+			{ "layout.clockturn", &Settings::ClockTurn, 0, 9 },
+			{ "layout.mediajoin", &Settings::MediaJoin, 0, 4 },
+			{ "layout.mediaturn", &Settings::MediaTurn, 0, 9 },
+			{ "layout.monitorjoin", &Settings::MonitorJoin, 0, 4 },
+			{ "layout.monitorturn", &Settings::MonitorTurn, 0, 9 },
 			{ "taskbar.gap", &Settings::IconGap, -8, 40 },
 			{ "island.style", &Settings::IslandStyle, 0, 2 },
 			{ "island.opacity", &Settings::IslandOpacity, 5, 100 },

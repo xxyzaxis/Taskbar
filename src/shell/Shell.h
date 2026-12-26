@@ -126,6 +126,8 @@ namespace app
 		void _Recheck();
 		void _Verify();
 		void _Settle();
+		void _Still(const std::vector<wux::FrameworkElement>& parts, bool isStill);
+		std::vector<std::pair<winrt::weak_ref<wux::FrameworkElement>, winrt::Windows::UI::Composition::ImplicitAnimationCollection>> _slides;
 		void _FitPlate(const wux::FrameworkElement& button, double left, double width, bool isFitted);
 		struct Doubt
 		{

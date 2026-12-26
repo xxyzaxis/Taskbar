@@ -51,7 +51,7 @@ namespace app
 		void _BuildCover(Board& board);
 		void _PlaceIslands(Board& board);
 		void _PlaceHandles(Board& board);
-		void _Drag(void* key, int kind, double left);
+		void _Drag(void* key, int kind, double middle);
 		void _OpenBar();
 		void _Describe(int kind);
 		void _SetIdle(bool isIdle);

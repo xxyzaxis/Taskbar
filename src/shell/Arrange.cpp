@@ -426,7 +426,7 @@ namespace app
 		_note = wuxc::TextBlock();
 		Dress(_note, 13, 200, WindowsMode(values) == 1);
 		_note.VerticalAlignment(wux::VerticalAlignment::Center);
-		_note.Width(300);
+		_note.Width(380);
 		_note.TextTrimming(wux::TextTrimming::CharacterEllipsis);
 		_Describe(-1);
 
@@ -444,6 +444,11 @@ namespace app
 			{
 				next.*block.Hold = old.*block.Hold;
 				next.*block.Spot = old.*block.Spot;
+				if (block.Join)
+				{
+					next.*block.Join = old.*block.Join;
+					next.*block.Turn = old.*block.Turn;
+				}
 			}
 			_history.pop_back();
 			_shell->Commit(next);
@@ -453,17 +458,8 @@ namespace app
 			_history.push_back(_shell->Values);
 			auto next = _shell->Values;
 			for (const auto& block : Blocks())
-				next.*block.Hold = next.*block.Spot = 0;
+				ClearPlace(next, block);
 			_shell->Commit(next);
-		}));
-		row.Children().Append(_Button(values.LayoutSnap ? L"Snapping on" : L"Snapping off", [this]
-		{
-			auto next = _shell->Values;
-			next.LayoutSnap = !next.LayoutSnap;
-			_shell->Commit(next);
-			if (_bar)
-				_bar.Hide();
-			_bar = nullptr;
 		}));
 		row.Children().Append(_Button(L"Done", [this] { _shell->Defer([this] { Stop(); }); }));
 
@@ -498,7 +494,15 @@ namespace app
 		if (!_note)
 			return;
 		if (kind < 0)
-			return _note.Text(L"Drag items. Double-click to put one back.");
+			return _note.Text(L"Drag the clock or a widget to a side, the icons or the tray");
+
+		if (Blocks()[kind].Join)
+		{
+			static const wchar_t* names[] = { L"automatic", L"left edge", L"left of app icons", L"right of app icons", L"beside tray icons" };
+			int zone = JoinOf(_shell->Values, kind);
+			std::wstring line = std::wstring(Blocks()[kind].Name) + L": " + (_shell->Values.*Blocks()[kind].Hold && !zone ? L"exact position" : names[zone]);
+			return _note.Text(winrt::hstring(line));
+		}
 
 		int anchor = _shell->Values.*Blocks()[kind].Hold;
 		int place = _shell->Values.*Blocks()[kind].Spot;
@@ -565,7 +569,7 @@ namespace app
 				if (!_is_moved)
 					_history.push_back(_shell->Values);
 				_is_moved = true;
-				_Drag(key, kind, left);
+				_Drag(key, kind, event.GetCurrentPoint(area).Position().X);
 				event.Handled(true);
 			}));
 			auto finish = Guard([this, kind](auto&&, auto&&)
@@ -582,7 +586,7 @@ namespace app
 			handle.PointerReleased(Guard([this, finish, kind, key, cover = winrt::make_weak(board.Cover)](const wf::IInspectable& sender, const wux::Input::PointerRoutedEventArgs& event)
 			{
 				if (auto area = cover.get(); area && _held == kind && _is_moved)
-					_Drag(key, kind, event.GetCurrentPoint(area).Position().X - _grip);
+					_Drag(key, kind, event.GetCurrentPoint(area).Position().X);
 				finish(sender, event);
 				sender.as<wuxc::Border>().ReleasePointerCaptures();
 				event.Handled(true);
@@ -592,7 +596,7 @@ namespace app
 			{
 				_history.push_back(_shell->Values);
 				auto next = _shell->Values;
-				next.*Blocks()[kind].Hold = next.*Blocks()[kind].Spot = 0;
+				ClearPlace(next, Blocks()[kind]);
 				_shell->Commit(next);
 				_Describe(kind);
 				event.Handled(true);
@@ -630,7 +634,7 @@ namespace app
 		{
 			auto found = std::find_if(board.Spots.begin(), board.Spots.end(), [&](const Spot& spot) { return spot.Kind == kind; });
 			auto& handle = board.Handles[kind];
-			if (found == board.Spots.end() || found->Width < 4)
+			if (!Blocks()[kind].Join || found == board.Spots.end() || found->Width < 4)
 			{
 				handle.Visibility(wux::Visibility::Collapsed);
 				continue;
@@ -647,7 +651,7 @@ namespace app
 		}
 	}
 
-	void Arrange::_Drag(void* key, int kind, double left)
+	void Arrange::_Drag(void* key, int kind, double middle)
 	{
 		for (auto& board : _boards)
 		{
@@ -655,52 +659,70 @@ namespace app
 			if (!strip || winrt::get_abi(strip) != key)
 				continue;
 
+			auto& values = _shell->Values;
 			double width = 0;
-			for (const auto& spot : board.Spots)
+			double first = 1e9;
+			double last = -1e9;
+			double tray = board.Space;
+			std::map<int, Spot> spots;
+			for (const auto& spot : board.Rest)
+			{
 				if (spot.Kind == kind)
 					width = spot.Width;
-			if (auto tray = kind == BlockTray ? board.Tray.get() : nullptr)
-				width = tray.ActualWidth();
-
-			double space = board.Space;
-			double guide = -1;
-			auto& values = _shell->Values;
-			if (values.LayoutSnap && !(GetAsyncKeyState(VK_SHIFT) & 0x8000))
-			{
-				double best = 9;
-				double found = left;
-				auto test = [&](double wanted, double line)
+				if (spot.Kind == BlockTray)
+					tray = spot.Left;
+				if (Blocks()[spot.Kind].Join)
+					spots[spot.Kind] = spot;
+				bool isRow = values.AppsHold ? spot.Kind == BlockApps : spot.Kind <= BlockApps && spot.Kind != BlockWidgets && !(values.*Blocks()[spot.Kind].Hold);
+				if (isRow)
 				{
-					if (std::abs(wanted - left) >= best)
-						return;
-					best = std::abs(wanted - left);
-					found = wanted;
-					guide = line;
-				};
-				test((space - width) / 2, space / 2);
-				test(8, 8);
-				test(space - width - 8, space - 8);
-				for (const auto& spot : board.Rest)
-				{
-					if (spot.Kind == kind || (kind == BlockTray && spot.Kind == BlockClock && !values.ClockHold && !values.ClockPosition))
-						continue;
-					test(spot.Left - width - 8, spot.Left - 4);
-					test(spot.Left + spot.Width + 8, spot.Left + spot.Width + 4);
+					first = std::min(first, spot.Left);
+					last = std::max(last, spot.Left + spot.Width);
 				}
-				left = found;
 			}
 
-			left = std::round(std::max(0.0, std::min(left, space - width)));
-			double middle = left + width / 2;
-			int anchor = std::abs(middle - space / 2) < 1 ? 2 : middle < space / 3 ? 1 : middle > space * 2 / 3 ? 3 : 2;
-			values.*Blocks()[kind].Hold = anchor;
-			values.*Blocks()[kind].Spot = int(std::lround(anchor == 1 ? left : anchor == 2 ? middle - space / 2 : space - width - left));
+			int zone = 0;
+			size_t turn = 0;
+			double best = 1e9;
+			std::vector<int> others[5];
+			for (int place = 1; place <= 4; place++)
+			{
+				for (int other : JoinedAt(values, place))
+					if (other != kind && spots.contains(other))
+						others[place].push_back(other);
+				if ((place == 2 || place == 3) && last < first)
+					continue;
+				bool isAfter = place == 1 || place == 3;
+				double edge = place == 1 ? values.TaskbarEdgeLeft : place == 2 ? first : place == 3 ? last : tray;
+				for (size_t index = 0; index <= others[place].size(); index++)
+				{
+					double line = edge;
+					if (isAfter && index > 0)
+						line = spots[others[place][index - 1]].Left + spots[others[place][index - 1]].Width;
+					if (!isAfter && index < others[place].size())
+						line = spots[others[place][index]].Left;
+					double center = isAfter ? line + 8 + width / 2 : line - 8 - width / 2;
+					if (center < 0 || center > board.Space || std::abs(center - middle) >= best)
+						continue;
+					best = std::abs(center - middle);
+					zone = place;
+					turn = index;
+				}
+			}
+			if (!zone)
+				return;
 
-			board.Guide.Visibility(guide < 0 ? wux::Visibility::Collapsed : wux::Visibility::Visible);
-			if (guide >= 0)
-				wuxc::Canvas::SetLeft(board.Guide, guide - 1);
+			auto row = others[zone];
+			row.insert(row.begin() + turn, kind);
+			bool isSame = JoinedAt(values, zone) == row;
+			for (size_t index = 0; index < row.size(); index++)
+				values.*Blocks()[row[index]].Turn = int(index);
+			values.*Blocks()[kind].Join = zone;
+			values.*Blocks()[kind].Hold = 1;
+			values.*Blocks()[kind].Spot = 0;
 			_Describe(kind);
-			_shell->Rearrange();
+			if (!isSame)
+				_shell->Rearrange();
 			return;
 		}
 	}

@@ -24,7 +24,7 @@ Everything here is under **Actions** in the settings and off by default.
 
 ## Arrange mode
 
-Open **Layout**, **Arrange on the taskbar** to drag Start, Search, Task view, Widgets, app icons, the clock, the tray and both widgets along the taskbar. Items snap to the center, the edges and each other. Hold Shift to place freely, double-click an item to put it back, and press Esc when done. **Exact position** sets the same positions with numbers.
+Open **Layout**, **Arrange on the taskbar** and drag the clock, music widget or system monitor to the spot it should stick to: the left edge, either side of the app icons, or the tray icons. Drop one beside another to line them up. They move together with whatever they stick to. Double-click one to put it back, and press Esc when done. The same choices are in **Layout**, and **Exact position** moves Start, Search, Task view, Widgets, app icons and the tray.
 
 ## Desktop scenes
 

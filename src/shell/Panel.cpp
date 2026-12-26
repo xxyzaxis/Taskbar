@@ -481,18 +481,32 @@ namespace app
 		else if (page == 2)
 		{
 			_Section(L"Arrange");
-			_Action(L"Arrange on the taskbar", L"Drag every item where you want it. Press Esc when done.", [this]
+			_Action(L"Arrange on the taskbar", L"Drag the clock, music or monitor to the spot it should stick to. Press Esc when done.", [this]
 			{
 				_Update([](Settings& next) { next.LayoutEdit++; });
 				Close(false);
 			});
-			_Toggle(L"Snap to center, edges and other items", &Settings::LayoutSnap);
+			for (auto [kind, label] : { std::pair{ int(BlockClock), L"Clock sticks to" }, std::pair{ int(BlockMedia), L"Music widget sticks to" }, std::pair{ int(BlockMonitor), L"System monitor sticks to" } })
+				_List(label, L"Exact position", { L"Automatic", L"Left edge", L"Left of app icons", L"Right of app icons", L"Tray icons" }, values.*Blocks()[kind].Hold && !JoinOf(values, kind) ? -1 : JoinOf(values, kind), [this, kind = kind](int zone)
+				{
+					_Update([&](Settings& next)
+					{
+						const auto& block = Blocks()[kind];
+						ClearPlace(next, block);
+						int turn = 0;
+						for (int other : JoinedAt(next, zone))
+							turn = std::max(turn, next.*Blocks()[other].Turn + 1);
+						next.*block.Join = zone;
+						next.*block.Hold = zone != 0;
+						next.*block.Turn = zone ? std::min(turn, 9) : 0;
+					});
+				});
 			_List(L"Preset", L"Choose a preset", { L"Windows default", L"Clock beside icons", L"Start on the left", L"Icons left, clock centered", L"Floating islands", L"Floating bar" }, -1, [this](int preset)
 			{
 				_Update([&](Settings& next)
 				{
 					for (const auto& block : Blocks())
-						next.*block.Hold = next.*block.Spot = 0;
+						ClearPlace(next, block);
 					next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = next.IconGap = 0;
 					next.TaskbarAlign = preset == 0 ? -1 : preset != 3;
 					next.ClockPosition = preset == 1;
@@ -511,9 +525,17 @@ namespace app
 			});
 			_Section(L"Exact position", true);
 			std::vector<std::wstring> items;
-			for (const auto& block : Blocks())
-				items.push_back(block.Name);
-			_List(L"Item", L"", items, _block, [this](int item) { _block = item; });
+			std::vector<int> kinds;
+			for (int kind = 0; kind < int(Blocks().size()); kind++)
+				if (!Blocks()[kind].Join)
+				{
+					items.push_back(Blocks()[kind].Name);
+					kinds.push_back(kind);
+				}
+			auto chosen = std::find(kinds.begin(), kinds.end(), _block);
+			if (chosen == kinds.end())
+				_block = *(chosen = kinds.begin());
+			_List(L"Item", L"", items, int(chosen - kinds.begin()), [this, kinds](int item) { _block = kinds[item]; });
 			const auto& block = Blocks()[_block];
 			_Choice(L"Position", block.Hold, { { 0, L"Automatic" }, { 1, L"From left edge" }, { 2, L"From center" }, { 3, L"From right edge" } }, true, true);
 			int hold = values.*block.Hold;
@@ -530,7 +552,7 @@ namespace app
 				_Update([](Settings& next)
 				{
 					for (const auto& block : Blocks())
-						next.*block.Hold = next.*block.Spot = 0;
+						ClearPlace(next, block);
 					next.TaskbarShift = next.TaskbarEdgeLeft = next.TaskbarEdgeRight = next.IconGap = 0;
 				});
 				Show(_page);
@@ -599,7 +621,7 @@ namespace app
 			_Choice(L"Date size", &Settings::ClockDateSize, { { 9, L"9" }, { 10, L"10" }, { 11, L"11" }, { 12, L"12" }, { 13, L"13" }, { 14, L"14" } });
 			_Slider(L"Letter spacing", &Settings::ClockSpacing, -50, 200, 5, L"");
 			_Section(L"Position");
-			_Choice(L"Clock position", &Settings::ClockPosition, { { 0, L"Beside tray icons" }, { 1, L"Beside app icons" } }, true, true);
+			_Choice(L"Clock position", &Settings::ClockPosition, { { 0, L"Beside tray icons" }, { 1, L"Beside app icons" } }, !values.ClockHold, true);
 			_Choice(L"Center on screen", &Settings::ClockAnchor, { { 0, L"Icons and clock together" }, { 1, L"Icons only" }, { 2, L"Clock only" } }, values.ClockPosition);
 			_Choice(L"Side of the icons", &Settings::ClockSide, { { 0, L"Right" }, { 1, L"Left" } }, values.ClockPosition);
 			_Toggle(L"Notification bell beside clock", &Settings::ClockBell, false, values.ClockPosition);
@@ -618,7 +640,7 @@ namespace app
 			_Section(L"Music widget");
 			_Toggle(L"Show music widget", &Settings::MediaWidget, true);
 			bool isMedia = values.MediaWidget;
-			_Choice(L"Widget position", &Settings::MediaPlace, { { 0, L"Left edge" }, { 1, L"Beside tray" }, { 2, L"Beside app icons" } }, isMedia);
+			_Choice(L"Widget position", &Settings::MediaPlace, { { 0, L"Left edge" }, { 1, L"Beside tray" }, { 2, L"Beside app icons" } }, isMedia && !values.MediaHold);
 			_Slider(L"Widget width", &Settings::MediaWidth, 60, 500, 10, L" px", isMedia);
 			_Toggle(L"Album art", &Settings::MediaArt, false, isMedia);
 			_Toggle(L"Playback buttons", &Settings::MediaButtons, false, isMedia);
