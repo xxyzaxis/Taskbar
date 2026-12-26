@@ -126,7 +126,10 @@ function Own-Crashes {
 		if (-not $isForeign) { $text }
 	}
 }
-function Open-Page($id) { $entry = Find-Element "StylePage$id"; if ($entry) { $entry.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 } else { Write-Host "missing page $id" } }
+function Open-Page($id) {
+	foreach ($try in 1..5) { $entry = Find-Element "StylePage$id"; $press = $null; if ($entry -and $entry.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 500 }
+	Write-Host "missing page $id"
+}
 $script:Turn = 100
 function Blocks {
 	$script:Turn++; Setting 'general.dump' $script:Turn; Start-Sleep -Milliseconds 300

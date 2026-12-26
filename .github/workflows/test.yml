@@ -6,7 +6,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: ["burst.ps1", "burst-inside.ps1", "burst-old.ps1"]
+        script: ["arrange-inside.ps1", "arrange-two.ps1", "arrange-three.ps1", "arrange.ps1", "hoverbox.ps1", "center-inside.ps1", "menus.ps1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     continue-on-error: true
