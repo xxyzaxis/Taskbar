@@ -17,7 +17,7 @@ namespace app
 		void Apply();
 		void Refresh();
 		bool IsShown() const;
-		std::pair<double, double> Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double width);
+		std::pair<double, double> Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double width, double nudge);
 		void Tick();
 		void CommitSeek();
 		std::wstring Describe() const;

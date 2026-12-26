@@ -278,6 +278,21 @@ namespace app
 				else
 					shell->_arrange->Measure();
 			}
+			else if (message == WM_TIMER && first == 17)
+			{
+				KillTimer(window, 17);
+				shell->_Verify();
+			}
+			else if (message == WM_TIMER && first == 16)
+			{
+				if (!shell->Values.Enabled || !shell->IsArranged())
+					KillTimer(window, 16);
+				else if (!shell->_arrange || !shell->_arrange->IsEditing())
+				{
+					shell->_CenterClocks();
+					shell->_Verify();
+				}
+			}
 			else if (message == WM_TIMER && first == 11)
 			{
 				if (shell->_media)
@@ -308,6 +323,8 @@ namespace app
 				if (first == 6)
 					shell->_AttachMedia();
 				shell->_CenterClocks();
+				shell->_Settle();
+				shell->_Verify();
 				if (first == 6)
 					shell->_WriteReport();
 			}
@@ -404,6 +421,15 @@ namespace app
 		_baseline = next;
 		if (next == Values)
 			return;
+
+		auto same = next;
+		same.Dump = Values.Dump;
+		if (same == Values)
+		{
+			Values = next;
+			_last_dump = Values.Dump;
+			return _DumpAll();
+		}
 
 		bool isDisabling = Values.Enabled && !next.Enabled;
 		bool isEditing = next.LayoutEdit != _last_edit;
@@ -512,7 +538,11 @@ namespace app
 		{
 			if (_arrange)
 				_arrange->Apply();
+			_nudges.clear();
+			_doubts.clear();
 			_CenterClocks();
+			if (Values.Enabled && IsArranged())
+				SetTimer(_window, 16, 1000, nullptr);
 		}
 	}
 
@@ -785,6 +815,10 @@ namespace app
 				if (!Values.Enabled || !IsArranged())
 					return;
 
+#ifdef TEST_TRAY_INSIDE
+				if (Values.ClockLineGap == 5)
+					return;
+#endif
 				auto before = _arrangement;
 				_CenterClocks();
 				if (before != _arrangement)
@@ -1304,6 +1338,161 @@ namespace app
 		Set(element, wux::UIElement::RenderTransformProperty(), move);
 	}
 
+	void Shell::_FitPlate(const wux::FrameworkElement& button, double left, double width, bool isFitted)
+	{
+		wuxc::Border plate{ nullptr };
+		std::function<void(const wux::DependencyObject&, int)> search = [&](const wux::DependencyObject& node, int depth)
+		{
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(node) && !plate && depth < 3; index++)
+			{
+				auto child = wuxm::VisualTreeHelper::GetChild(node, index);
+				if (auto border = child.try_as<wuxc::Border>(); border && border.Name() == L"BackgroundBorder")
+					plate = border;
+				else
+					search(child, depth + 1);
+			}
+		};
+		search(button, 0);
+
+		if (!isFitted || !Values.Enabled)
+		{
+			if (plate)
+			{
+				Unset(plate, wux::FrameworkElement::WidthProperty());
+				Unset(plate, wux::FrameworkElement::MarginProperty());
+				Unset(plate, wux::FrameworkElement::HorizontalAlignmentProperty());
+			}
+			return;
+		}
+
+		double start = std::max(0.0, left - 6);
+		double full = std::min(button.ActualWidth(), left + width + 6) - start;
+		if (!plate)
+			return;
+		if (std::isnan(plate.Width()) || std::abs(plate.Width() - full) > .5 || std::abs(plate.Margin().Left - start) > .5)
+		{
+			auto margin = plate.Margin();
+			Set(plate, wux::FrameworkElement::HorizontalAlignmentProperty(), winrt::box_value(wux::HorizontalAlignment::Left));
+			Set(plate, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ start, margin.Top, 0, margin.Bottom }));
+			Set(plate, wux::FrameworkElement::WidthProperty(), Box(full));
+			_is_stale = true;
+			_Recheck();
+		}
+	}
+
+	void Shell::_Settle()
+	{
+		if (!std::exchange(_is_stale, false))
+			return;
+
+		auto items = _tracked;
+		for (const auto& item : items)
+		{
+			auto time = item.Kind == Role::ClockTime ? item.Element.get() : nullptr;
+			if (!time)
+				continue;
+			for (wux::DependencyObject node = time; node; node = wuxm::VisualTreeHelper::GetParent(node))
+				if (auto part = node.try_as<wux::UIElement>())
+				{
+					part.InvalidateMeasure();
+					part.InvalidateArrange();
+				}
+			time.UpdateLayout();
+		}
+	}
+
+	void Shell::_Verify()
+	{
+		if (!Values.Enabled || !IsArranged() || (_arrange && _arrange->IsEditing()))
+			return;
+
+		bool isWrong = false;
+		auto items = _tracked;
+		for (const auto& item : items)
+		{
+			auto strip = item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr;
+			auto top = strip ? FindTop(strip).try_as<wux::FrameworkElement>() : nullptr;
+			auto root = top ? _FindRoot(strip) : nullptr;
+			if (!root || top.ActualHeight() > top.ActualWidth())
+				continue;
+
+			auto place = [&](const wux::FrameworkElement& element) { return double(element.TransformToVisual(top).TransformPoint({ 0, 0 }).X); };
+			std::vector<std::pair<double, double>> icons;
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
+			{
+				auto part = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
+				if (!part || part.ActualWidth() < 1 || part.ActualOffset().x < -1000 || part.Visibility() == wux::Visibility::Collapsed)
+					continue;
+				if (auto holder = part.try_as<wuxc::ContentControl>(); holder && holder.Content() && winrt::get_class_name(holder.Content()) == L"SystemTray.SystemTrayFrame")
+					continue;
+				double left = place(part);
+				icons.push_back({ left, left + part.ActualWidth() });
+			}
+			if (icons.empty())
+				continue;
+
+			std::vector<std::tuple<int, double, double>> spans;
+			for (const auto& other : items)
+				if (auto time = other.Kind == Role::ClockTime && (Values.ClockPosition || Values.ClockHold) ? other.Element.get() : nullptr; time && FindTop(time) == top)
+					if (auto stack = wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>(); stack && stack.ActualWidth() > 1)
+						spans.push_back({ BlockClock, place(stack), place(stack) + stack.ActualWidth() });
+			for (const auto& child : root.Children())
+				if (auto widget = child.try_as<wux::FrameworkElement>(); widget && widget.Visibility() == wux::Visibility::Visible && widget.ActualWidth() > 1 && (widget.Name() == L"StyleMedia" || widget.Name() == L"StyleMonitor"))
+					spans.push_back({ widget.Name() == L"StyleMedia" ? BlockMedia : BlockMonitor, place(widget), place(widget) + widget.ActualWidth() });
+
+			for (const auto& [kind, left, right] : spans)
+			{
+				double middle = (left + right) / 2;
+				double before = -1e9;
+				double after = 1e9;
+				for (const auto& [start, end] : icons)
+					if ((start + end) / 2 < middle)
+						before = std::max(before, end);
+					else
+						after = std::min(after, start);
+
+				double wanted = 0;
+				if (left < before - 1)
+					wanted = before + 8 - left;
+				else if (right > after + 1)
+					wanted = after - 8 - right;
+				auto key = std::pair{ winrt::get_abi(strip), kind };
+				double current = _nudges.contains(key) ? _nudges[key] : 0;
+				if (!wanted && current > 0 && left - before > 12)
+					wanted = -std::min(current, left - before - 8);
+				if (!wanted && current < 0 && after - right > 12)
+					wanted = std::min(-current, after - right - 8);
+				if (std::abs(wanted) < 1 || std::abs(current + wanted) > 900)
+				{
+					_doubts.erase(key);
+					continue;
+				}
+
+				uint64_t now = GetTickCount64();
+				auto doubt = _doubts.find(key);
+				if (doubt == _doubts.end() || std::abs(doubt->second.Left - left) > .5 || std::abs(doubt->second.Before - before) > .5 || std::abs(doubt->second.After - after) > .5)
+				{
+					_doubts[key] = { left, before, after, now };
+					SetTimer(_window, 17, 300, nullptr);
+					continue;
+				}
+				if (now - doubt->second.Time < 250)
+					continue;
+
+				_doubts.erase(key);
+				_nudges[key] = std::abs(current + wanted) < 1 ? 0 : current + wanted;
+				isWrong = true;
+				if (_corrections++ < 20)
+					Log(L"corrected item " + std::to_wstring(kind) + L" by " + std::to_wstring(int(wanted)) + L" at " + std::to_wstring(int(left)) + L" " + std::to_wstring(int(right)));
+			}
+		}
+		if (!isWrong)
+			return;
+
+		_CenterClocks();
+		SetTimer(_window, 5, 200, nullptr);
+	}
+
 	void Shell::Rearrange()
 	{
 		_CenterClocks();
@@ -1498,7 +1687,7 @@ namespace app
 			if (tray)
 				Unset(tray, wux::UIElement::RenderTransformProperty());
 			if (_media)
-				_media->Place(strip, 0, 0, -1, -1, 0, {}, -1, 0);
+				_media->Place(strip, 0, 0, -1, -1, 0, {}, -1, 0, 0);
 			if (_arrange)
 				_arrange->Hide(strip);
 			return;
@@ -1809,6 +1998,15 @@ namespace app
 		if (tray)
 			_Shift(tray, tray_left - tray_rest);
 
+		auto nudge = [&](int kind)
+		{
+			auto found = _nudges.find({ winrt::get_abi(strip), kind });
+			return found == _nudges.end() ? 0.0 : found->second;
+		};
+#ifdef TEST_TRAY_INSIDE
+		if (Values.ClockLineGap == 6)
+			last -= 26;
+#endif
 		double clock_left = -1;
 		double next = 0;
 		if (isBeside && isReady)
@@ -1816,9 +2014,11 @@ namespace app
 			if (std::abs(button.Margin().Right + width) > .5)
 			{
 				Set(button, wux::FrameworkElement::MarginProperty(), winrt::box_value(wux::Thickness{ 0, 0, -width, 0 }));
+				_is_stale = true;
 				_Recheck();
 			}
 			clock_left = isLoose ? clock_goal : Values.ClockSide ? first - gap - content : last + gap;
+			clock_left = std::max(0.0, std::min(space - content, clock_left + nudge(BlockClock)));
 			next = std::round(clock_left - inset - (tray_left + layout(button, tray ? tray : root.as<wux::DependencyObject>())));
 		}
 		else if (isReady)
@@ -1857,7 +2057,7 @@ namespace app
 		auto board = _FindRoot(strip);
 		if (_arrange && board)
 		{
-			double monitor = _arrange->PlaceMonitor(strip, board, limit, last, isFree(BlockMonitor) ? monitor_goal : -2);
+			double monitor = _arrange->PlaceMonitor(strip, board, limit + nudge(BlockMonitor), last, isFree(BlockMonitor) && monitor_goal >= 0 ? std::max(0.0, monitor_goal + nudge(BlockMonitor)) : isFree(BlockMonitor) ? monitor_goal : -2);
 			if (monitor >= 0)
 			{
 				spots.push_back({ BlockMonitor, monitor, 72 });
@@ -1871,7 +2071,7 @@ namespace app
 			for (const auto& spot : spots)
 				if (spot.Kind != BlockMedia)
 					taken.push_back({ spot.Left, spot.Left + (spot.Kind == BlockTray ? tray_width : spot.Width) });
-			auto [place, wide] = _media->Place(strip, first, last, isBeside && !isLoose ? clock_left : -1, clock_left + content, limit, taken, isFree(BlockMedia) ? media_goal : -2, media_width);
+			auto [place, wide] = _media->Place(strip, first, last, isBeside && !isLoose ? clock_left : -1, clock_left + content, limit, taken, isFree(BlockMedia) ? media_goal : -2, media_width, nudge(BlockMedia));
 			if (wide > 0 && media_goal < 0)
 				spots.push_back({ BlockMedia, place, wide });
 		}
@@ -1882,6 +2082,8 @@ namespace app
 		if (isBeside && isReady)
 			_arrangement += L" clock " + std::to_wstring(int(std::round(clock_left))) + L" " + std::to_wstring(int(std::round(clock_left + content)));
 		_arrangement += L" screen " + std::to_wstring(int(space));
+		if (isReady)
+			_FitPlate(button, inset, stack.ActualWidth(), isBeside ? !Values.ClockBell : !Values.TrayBell);
 		if (!isBeside || !isReady)
 			return;
 
@@ -2118,7 +2320,24 @@ namespace app
 			auto inner = item.Kind == Role::TaskbarTray && wuxm::VisualTreeHelper::GetChildrenCount(element) ? wuxm::VisualTreeHelper::GetChild(element, 0) : element;
 			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(inner); index++)
 				if (auto part = wuxm::VisualTreeHelper::GetChild(inner, index).try_as<wux::FrameworkElement>())
-					text += L"  has " + measure(part) + L"\r\n";
+					text += L"  has " + measure(part) + (part.RenderTransform().try_as<wuxm::TranslateTransform>() ? L" moved " + std::to_wstring(int(part.RenderTransform().as<wuxm::TranslateTransform>().X())) : L"") + (part.Visibility() == wux::Visibility::Visible ? L"" : L" hidden") + L" at " + std::to_wstring(int(part.TransformToVisual(nullptr).TransformPoint({ 0, 0 }).X)) + L"\r\n";
+		}
+
+		text += L"corrections " + std::to_wstring(_corrections) + L"\r\n";
+		std::string log;
+		if (ReadAll(RootFolder() + L"\\data\\shell-0.log", log, 4 << 20))
+		{
+			std::vector<std::string> lines;
+			for (size_t start = 0; start < log.size();)
+			{
+				size_t end = std::min(log.find('\n', start), log.size());
+				auto line = log.substr(start, end - start);
+				if (line.find("failed") != std::string::npos || line.find("corrected") != std::string::npos)
+					lines.push_back(line);
+				start = end + 1;
+			}
+			for (size_t index = lines.size() > 8 ? lines.size() - 8 : 0; index < lines.size(); index++)
+				text += Widen(lines[index]) + L"\n";
 		}
 
 		if (text == _report)
@@ -2135,6 +2354,38 @@ namespace app
 			Log(_arrangement);
 		if (_arrange)
 			Log(_arrange->Describe());
+		for (const auto& item : _tracked)
+		{
+			auto strip = CurrentHost() == Host::Explorer && item.Kind == Role::TaskbarStrip ? item.Element.get() : nullptr;
+			auto top = strip ? FindTop(strip).try_as<wux::UIElement>() : nullptr;
+			if (!top)
+				continue;
+
+			auto place = [&](const wux::FrameworkElement& element) { return double(element.TransformToVisual(top).TransformPoint({ 0, 0 }).X); };
+			double first = 1e9;
+			double last = -1e9;
+			for (int index = 0; index < wuxm::VisualTreeHelper::GetChildrenCount(strip); index++)
+			{
+				auto part = wuxm::VisualTreeHelper::GetChild(strip, index).try_as<wux::FrameworkElement>();
+				if (!part || part.ActualWidth() < 1 || part.ActualOffset().x < -1000 || part.Visibility() == wux::Visibility::Collapsed)
+					continue;
+				auto name = winrt::get_class_name(part);
+				if (name != L"Taskbar.TaskListButton" && name != L"Taskbar.ExperienceToggleButton")
+					continue;
+				first = std::min(first, place(part));
+				last = std::max(last, place(part) + part.ActualWidth());
+			}
+			std::wstring text = L"actual icons " + std::to_wstring(int(first)) + L" " + std::to_wstring(int(last));
+			for (const auto& other : _tracked)
+				if (auto time = other.Kind == Role::ClockTime ? other.Element.get() : nullptr; time && FindTop(time) == top)
+					if (auto stack = wuxm::VisualTreeHelper::GetParent(time).try_as<wux::FrameworkElement>())
+						text += L" clock " + std::to_wstring(int(place(stack))) + L" " + std::to_wstring(int(place(stack) + stack.ActualWidth()));
+			if (auto root = _FindRoot(strip))
+				for (const auto& child : root.Children())
+					if (auto widget = child.try_as<wux::FrameworkElement>(); widget && widget.Name() == L"StyleMedia" && widget.Visibility() == wux::Visibility::Visible)
+						text += L" media " + std::to_wstring(int(place(widget))) + L" " + std::to_wstring(int(place(widget) + widget.ActualWidth()));
+			Log(text);
+		}
 		Log(L"tracked " + std::to_wstring(_tracked.size()) + L" overrides " + std::to_wstring(_overrides.size()));
 
 		std::vector<void*> seen;

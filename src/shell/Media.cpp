@@ -328,7 +328,7 @@ namespace app
 		Tick();
 	}
 
-	std::pair<double, double> Media::Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double size)
+	std::pair<double, double> Media::Place(const wux::FrameworkElement& strip, double first, double last, double clockLeft, double clockRight, double limit, const std::vector<std::pair<double, double>>& taken, double goal, double size, double nudge)
 	{
 		const auto& values = _shell->Values;
 		for (auto& face : _faces)
@@ -391,6 +391,10 @@ namespace app
 				left = goal;
 			}
 
+			if (nudge < 0 && goal < 0 && place != 1)
+				width += nudge;
+			else
+				left = std::max(0.0, left + nudge);
 			if (width < 40)
 			{
 				face.Body.Visibility(wux::Visibility::Collapsed);

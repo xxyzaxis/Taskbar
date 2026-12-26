@@ -124,6 +124,20 @@ namespace app
 		void _Listen(const wux::FrameworkElement& strip);
 		void _Magnify(const wux::FrameworkElement& strip, double x);
 		void _Recheck();
+		void _Verify();
+		void _Settle();
+		bool _is_stale = false;
+		void _FitPlate(const wux::FrameworkElement& button, double left, double width, bool isFitted);
+		struct Doubt
+		{
+			double Left = 0;
+			double Before = 0;
+			double After = 0;
+			uint64_t Time = 0;
+		};
+		std::map<std::pair<void*, int>, double> _nudges;
+		std::map<std::pair<void*, int>, Doubt> _doubts;
+		int _corrections = 0;
 		void _WriteReport();
 		std::wstring _report;
 #ifdef TEST_TRAY_INSIDE

@@ -528,7 +528,7 @@ namespace app
 				for (auto& other : _boards)
 					other.Rest = other.Spots;
 				_is_moved = false;
-				_grip = event.GetCurrentPoint(item).Position().X;
+				_grip = event.GetCurrentPoint(item).Position().X - (kind == BlockClock || kind == BlockMonitor ? 6 : 0);
 				_Describe(kind);
 				event.Handled(true);
 			}));
@@ -539,7 +539,7 @@ namespace app
 				if (_held != kind || !area || !item)
 					return;
 				double left = event.GetCurrentPoint(area).Position().X - _grip;
-				if (!_is_moved && std::abs(left - wuxc::Canvas::GetLeft(item)) < 4)
+				if (!_is_moved && std::abs(left - wuxc::Canvas::GetLeft(item) - (kind == BlockClock || kind == BlockMonitor ? 6 : 0)) < 4)
 					return;
 				if (!_is_moved)
 					_history.push_back(_shell->Values);
@@ -614,11 +614,12 @@ namespace app
 				continue;
 			}
 			handle.Visibility(wux::Visibility::Visible);
-			if (std::isnan(handle.Width()) || std::abs(handle.Width() - found->Width) > .5)
-				handle.Width(found->Width);
+			double pad = kind == BlockClock || kind == BlockMonitor ? 6 : 0;
+			if (std::isnan(handle.Width()) || std::abs(handle.Width() - found->Width - 2 * pad) > .5)
+				handle.Width(found->Width + 2 * pad);
 			wuxc::Canvas::SetZIndex(handle, 5000 - int(found->Width));
-			if (std::abs(wuxc::Canvas::GetLeft(handle) - found->Left) > .5)
-				wuxc::Canvas::SetLeft(handle, found->Left);
+			if (std::abs(wuxc::Canvas::GetLeft(handle) - found->Left + pad) > .5)
+				wuxc::Canvas::SetLeft(handle, found->Left - pad);
 		}
 	}
 
