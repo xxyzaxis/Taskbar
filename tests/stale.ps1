@@ -21,7 +21,11 @@ foreach ($round in 1..24) {
 	if ([math]::Abs($off) -gt 3) { $bad += "round $round off by $off"; if ($bad.Count -le 2) { [void](Shot "stale-$round") } }
 }
 Check 'clock follows the icons' (-not $bad) ($bad -join '; ')
-if ($env:BUILD -eq 'inside') { Want 3; Start-Sleep 2; $calm = Rects; Setting 'clock.linegap' 6; Start-Sleep 5; $now = Rects; [void](Shot 'drawn-elsewhere'); Check 'corrects icons drawn elsewhere' ($now.Last -gt $calm.Last + 15 -and $now.Clock -ge $now.Last + 4 -and $now.Clock -le $now.Last + 14) "$($calm.Line) then $($now.Line)"; Get-Content "$Data\shell-0.log" | Select-String 'corrected' | Select-Object -First 4 | % { Write-Host "ROW $_" } }
-Check 'no needless corrections' ($env:BUILD -eq 'inside' -or -not (Get-Content "$Data\shell-0.log" | Select-String 'corrected')) (Get-Content "$Data\shell-0.log" | Select-String 'corrected' | Select-Object -First 5)
+Check 'no needless corrections' (-not (Get-Content "$Data\shell-0.log" | Select-String 'corrected')) ((Get-Content "$Data\shell-0.log" | Select-String 'corrected' | Select-Object -First 5) -join '; ')
+if ($env:BUILD -eq 'inside') {
+	Want 3; Start-Sleep 3; Setting 'clock.linegap' 6; Start-Sleep 5; $now = Rects; $off = $now.Clock - $now.Last; [void](Shot 'misread'); Check 'corrects misread icons' ($off -ge 4 -and $off -le 14) "gap $off $($now.Line)"
+	Check 'correction was needed' ([bool](Get-Content "$Data\shell-0.log" | Select-String 'corrected')) ((Get-Content "$Data\shell-0.log" | Select-String 'corrected' | Select-Object -First 5) -join '; ')
+	Setting 'clock.linegap' 5; Start-Sleep 3; foreach ($count in 8, 2, 6) { Want $count; Start-Sleep 4; $now = Rects; $off = $now.Clock - $now.Last; Check "catches up without layout events, $count windows" ($off -ge 4 -and $off -le 14) "gap $off $($now.Line)" }
+}
 Stop-Process $maker -Force -EA SilentlyContinue
 exit $(if ($script:Results | ? { -not $_.Pass }) { 1 } else { 0 })
