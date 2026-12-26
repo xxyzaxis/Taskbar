@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        script: [acceptance, update, center, menus, features, music, center-inside, music-inside, features-inside, arrange, arrange-inside, crowd, crowd-inside, burst, burst-inside, burst-joined, editing, editing-inside, drawn, drawn-inside, drawn-loose, stale, stale-inside, long, long-inside, clockbox, hoverbox, hoverbox-loose, desktop, scene-latency, restart, soak, motion, latency]
+        script: [acceptance, update, center, menus, features, music, center-inside, music-inside, features-inside, arrange, arrange-inside, crowd, crowd-inside, burst, burst-inside, burst-joined, editing, editing-inside, drawn, drawn-inside, drawn-loose, drawn-joined, stale, stale-inside, long, long-inside, clockbox, hoverbox, hoverbox-loose, desktop, scene-latency, restart, soak, motion, latency]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

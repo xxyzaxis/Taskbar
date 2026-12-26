@@ -262,6 +262,8 @@ namespace app
 			}
 			else if (message == WM_APP + 6)
 				shell->_CenterClocks();
+			else if (message == WM_APP + 9)
+				shell->_Settle();
 			else if (message == WM_HOTKEY && first == 13)
 			{
 				if (shell->_arrange)
@@ -2223,38 +2225,14 @@ namespace app
 			return;
 
 		auto current = button.RenderTransform().try_as<wuxm::TranslateTransform>();
-		double shown = current ? current.X() : 0;
-		double shift = current ? winrt::unbox_value<double>(current.GetAnimationBaseValue(wuxm::TranslateTransform::XProperty())) : 0;
-		if (current && std::abs(next - shift) < .5)
+		if (current && std::abs(next - current.X()) < .5)
 			return;
-
 		_Recheck();
 		if (!current)
-		{
 			current = wuxm::TranslateTransform();
-			current.X(next);
-			Set(button, wux::UIElement::RenderTransformProperty(), current);
-			return;
-		}
-
 		current.X(next);
-		bool isLeaving = isLoose || (Values.ClockSide ? next < shown : next > shown);
-		if (isLeaving || !IsMotion(&Settings::MotionTaskbar) || std::abs(next - shown) > 300 || (_arrange && _arrange->IsEditing()))
-			return;
-
-		wuxm::Animation::CubicEase ease;
-		ease.EasingMode(wuxm::Animation::EasingMode::EaseOut);
-		wuxm::Animation::DoubleAnimation slide;
-		slide.From(shown);
-		slide.To(next);
-		slide.EasingFunction(ease);
-		slide.FillBehavior(wuxm::Animation::FillBehavior::Stop);
-		slide.Duration(wux::DurationHelper::FromTimeSpan(std::chrono::milliseconds(240 * 100 / Values.MotionSpeed)));
-		wuxm::Animation::Storyboard story;
-		story.Children().Append(slide);
-		wuxm::Animation::Storyboard::SetTarget(slide, current);
-		wuxm::Animation::Storyboard::SetTargetProperty(slide, L"X");
-		story.Begin();
+		Set(button, wux::UIElement::RenderTransformProperty(), current);
+		PostMessageW(_window, WM_APP + 9, 0, 0);
 	}
 
 
